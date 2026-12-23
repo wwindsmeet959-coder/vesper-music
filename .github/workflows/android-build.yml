@@ -78,7 +78,7 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
 
       - name: Publish Android update
-        if: steps.signing.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: vesper-${{ github.run_number }}
