@@ -1,12 +1,19 @@
 package com.vesper.music
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.vesper.music.player.NavTab
 import com.vesper.music.player.VesperViewModel
 import com.vesper.music.ui.AuroraBackdrop
@@ -65,6 +74,30 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VesperApp(vm: VesperViewModel) {
     val ui by vm.ui.collectAsState()
+    val context = LocalContext.current
+    val hostActivity = context as? Activity
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(ui.showSplash) {
+        if (!ui.showSplash && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    var lastBackPress by remember { mutableStateOf(0L) }
+    BackHandler {
+        when {
+            ui.showSplash -> vm.dismissSplash()
+            ui.playerOpen -> vm.setPlayerOpen(false)
+            ui.activeTab != NavTab.HOME -> vm.setTab(NavTab.HOME)
+            else -> {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastBackPress < 1_800L) hostActivity?.finish()
+                else {
+                    lastBackPress = now
+                    vm.showToast("Press back again to exit")
+                }
+            }
+        }
+    }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.importOfflineUris(uris)
     }
@@ -185,6 +218,7 @@ private fun VesperApp(vm: VesperViewModel) {
             onSetVolume = vm::setVolume,
             onToggleLike = vm::toggleLike,
             onSelectHzTab = vm::setHzTab,
+            onSelectLyricsStyle = vm::setLyricsStyle,
             onToggleVtDrawer = vm::setVtDrawer,
             onCloseVtDrawer = vm::closeVtDrawer,
             onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },

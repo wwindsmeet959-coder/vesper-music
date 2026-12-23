@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.vesper.music.data.VesperPresets
 import com.vesper.music.data.VesperTrack
 import com.vesper.music.player.HzPanelTab
+import com.vesper.music.player.LyricsStyle
 import com.vesper.music.player.RepeatMode as PlayerRepeatMode
 import com.vesper.music.player.VesperArtwork
 import com.vesper.music.player.VesperUiState
@@ -103,6 +104,7 @@ fun PlayerOverlay(
     onSetVolume: (Float) -> Unit,
     onToggleLike: (VesperTrack) -> Unit,
     onSelectHzTab: (HzPanelTab) -> Unit,
+    onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onToggleVtDrawer: (VtDrawerMode) -> Unit,
     onCloseVtDrawer: () -> Unit,
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
@@ -191,6 +193,7 @@ fun PlayerOverlay(
                         onSetVolume = onSetVolume,
                         onToggleLike = onToggleLike,
                         onSelectTab = onSelectHzTab,
+                        onSelectLyricsStyle = onSelectLyricsStyle,
                         onPlayQueue = onPlayQueue,
                         onApplyEqPreset = onApplyEqPreset,
                         onSetEqBand = onSetEqBand,
@@ -209,6 +212,7 @@ fun PlayerOverlay(
                         onCycleSleep = onCycleSleep,
                         onToggleLike = onToggleLike,
                         onToggleDrawer = onToggleVtDrawer,
+                        onSelectLyricsStyle = onSelectLyricsStyle,
                         onCloseDrawer = onCloseVtDrawer,
                         onPlayQueue = onPlayQueue,
                         onApplyEqPreset = onApplyEqPreset,
@@ -290,6 +294,7 @@ private fun HorizontalPlayerStage(
     onSetVolume: (Float) -> Unit,
     onToggleLike: (VesperTrack) -> Unit,
     onSelectTab: (HzPanelTab) -> Unit,
+    onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
     onApplyEqPreset: (String) -> Unit,
     onSetEqBand: (Int, Int) -> Unit,
@@ -471,7 +476,7 @@ private fun HorizontalPlayerStage(
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (ui.hzTab) {
-                    HzPanelTab.LYRICS -> LyricsPaneContent(ui, onSeekSeconds)
+                    HzPanelTab.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle)
                     HzPanelTab.CONTROLS -> {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -537,6 +542,7 @@ private fun VerticalPlayerStage(
     onCycleSleep: () -> Unit,
     onToggleLike: (VesperTrack) -> Unit,
     onToggleDrawer: (VtDrawerMode) -> Unit,
+    onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onCloseDrawer: () -> Unit,
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
     onApplyEqPreset: (String) -> Unit,
@@ -592,7 +598,7 @@ private fun VerticalPlayerStage(
                     Spacer(Modifier.height(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         when (ui.vtDrawer) {
-                            VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds)
+                            VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle)
                             VtDrawerMode.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike)
                             VtDrawerMode.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
                             VtDrawerMode.NONE -> {}
@@ -729,43 +735,81 @@ private fun VerticalPlayerStage(
 }
 
 @Composable
-private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit) {
+private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit, onSelectStyle: (LyricsStyle) -> Unit) {
     val listState = rememberLazyListState()
     LaunchedEffect(ui.activeLyricIndex) {
         if (ui.activeLyricIndex >= 0 && ui.lyrics.synced) {
             runCatching { listState.animateScrollToItem((ui.activeLyricIndex - 2).coerceAtLeast(0)) }
         }
     }
-    when {
-        ui.lyricsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Searching synced lyrics…", color = VesperColors.TextDim, fontSize = 13.sp)
-        }
-        ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() -> {
-            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(ui.lyrics.lines) { idx, line ->
-                    val active = idx == ui.activeLyricIndex
-                    Text(
-                        text = line.text,
-                        color = if (active) Color.White else Color.White.copy(alpha = 0.36f),
-                        fontSize = if (active) 20.sp else 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .scale(if (active) 1.02f else 0.98f)
-                            .clickable { onSeekSeconds(line.timeSec) }
-                            .padding(vertical = 2.dp),
-                    )
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            items(LyricsStyle.entries) { style ->
+                val selected = style == ui.lyricsStyle
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) Color(0xFFB8A4FF).copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.14f))
+                        .border(1.dp, if (selected) VesperColors.Violet.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.12f), CircleShape)
+                        .clickable { onSelectStyle(style) }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                ) {
+                    Text(style.label, color = if (selected) Color.White else VesperColors.TextDim, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        !ui.lyrics.plain.isNullOrBlank() -> {
-            val lines = remember(ui.lyrics.plain) { ui.lyrics.plain.lines().filter { it.isNotBlank() } }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                items(lines) { l -> Text(l, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp) }
-            }
+        Spacer(Modifier.height(7.dp))
+        if (ui.lyricsStyle == LyricsStyle.WAVES && ui.isPlaying) {
+            SpectrumVisualizer(true, bars = 24, modifier = Modifier.fillMaxWidth().height(22.dp))
         }
-        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No lyrics available for this track.", color = VesperColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (ui.lyricsStyle == LyricsStyle.CONSTELLATION) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val points = listOf(Offset(.12f, .18f), Offset(.32f, .08f), Offset(.53f, .22f), Offset(.76f, .10f), Offset(.88f, .36f), Offset(.64f, .54f), Offset(.38f, .44f), Offset(.17f, .69f), Offset(.48f, .84f), Offset(.81f, .76f))
+                    val links = listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 2, 6 to 7, 7 to 8, 8 to 9, 9 to 5)
+                    links.forEach { (a, b) -> drawLine(Color(0xFF9D8CFF).copy(alpha = 0.22f), Offset(points[a].x * size.width, points[a].y * size.height), Offset(points[b].x * size.width, points[b].y * size.height), strokeWidth = 1.dp.toPx()) }
+                    points.forEachIndexed { idx, point ->
+                        val active = ui.activeLyricIndex >= 0 && idx == ui.activeLyricIndex % points.size
+                        drawCircle(if (active) Color(0xFFB8A4FF) else Color.White.copy(alpha = 0.42f), radius = if (active) 3.dp.toPx() else 1.6.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
+                    }
+                }
+            }
+            when {
+                ui.lyricsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Finding your words…", color = VesperColors.TextDim, fontSize = 13.sp) }
+                ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() -> {
+                    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(if (ui.lyricsStyle == LyricsStyle.MINIMAL) 8.dp else 12.dp), modifier = Modifier.fillMaxSize()) {
+                        itemsIndexed(ui.lyrics.lines) { idx, line ->
+                            val active = idx == ui.activeLyricIndex
+                            val activeColor = when (ui.lyricsStyle) {
+                                LyricsStyle.KARAOKE -> VesperColors.Violet
+                                LyricsStyle.WAVES -> VesperColors.Sky
+                                LyricsStyle.CONSTELLATION -> Color(0xFFD9D0FF)
+                                LyricsStyle.MINIMAL -> Color.White
+                            }
+                            Text(
+                                text = if (active && ui.lyricsStyle == LyricsStyle.WAVES) "♪  ${line.text}" else line.text,
+                                color = if (active) activeColor else Color.White.copy(alpha = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 0.48f else 0.34f),
+                                fontSize = when (ui.lyricsStyle) {
+                                    LyricsStyle.KARAOKE -> if (active) 21.sp else 15.sp
+                                    LyricsStyle.WAVES -> if (active) 22.sp else 15.sp
+                                    LyricsStyle.CONSTELLATION -> if (active) 20.sp else 14.sp
+                                    LyricsStyle.MINIMAL -> if (active) 18.sp else 15.sp
+                                },
+                                fontWeight = if (active && ui.lyricsStyle != LyricsStyle.MINIMAL) FontWeight.Bold else FontWeight.Medium,
+                                textAlign = if (ui.lyricsStyle == LyricsStyle.CONSTELLATION || ui.lyricsStyle == LyricsStyle.WAVES) TextAlign.Center else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth().scale(if (active && ui.lyricsStyle == LyricsStyle.KARAOKE) 1.02f else 1f).clickable { onSeekSeconds(line.timeSec) }.padding(vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                !ui.lyrics.plain.isNullOrBlank() -> {
+                    val lines = remember(ui.lyrics.plain) { ui.lyrics.plain.lines().filter { it.isNotBlank() } }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+                        items(lines) { line -> Text(line, color = Color.White.copy(alpha = 0.82f), fontSize = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 14.sp else 16.sp, textAlign = if (ui.lyricsStyle == LyricsStyle.CONSTELLATION) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()) }
+                    }
+                }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No lyrics available for this track.", color = VesperColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
+            }
         }
     }
 }
