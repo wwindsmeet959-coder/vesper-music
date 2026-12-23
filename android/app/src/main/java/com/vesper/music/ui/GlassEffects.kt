@@ -365,7 +365,7 @@ fun TrackRowItem(
         when {
             track.source == TrackSource.AUDIUS -> SourceBadge("AUDIUS", Color(0xFFC084FC))
             track.source == TrackSource.OFFLINE -> SourceBadge("OFF", Color(0xFF7DD3FC))
-            track.supports320 -> SourceBadge("320", Color(0xFF7DD3FC))
+            else -> SourceBadge("JIO", Color(0xFF7DD3FC))
         }
         val dur = formatDuration(track.durationSec)
         if (dur.isNotEmpty()) {

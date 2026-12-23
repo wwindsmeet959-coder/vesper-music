@@ -178,6 +178,16 @@ fun SearchScreen(
                         }
                     }
                 }
+            } else {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 22.dp).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text("No tracks found", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Try a shorter title, artist name, or one of the mood chips above.", color = VesperColors.TextDim, fontSize = 12.sp)
+                    }
+                }
             }
         } else {
             item {

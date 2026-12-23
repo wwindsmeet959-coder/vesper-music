@@ -29,6 +29,7 @@ data class VesperPersistedState(
     val lastPositionMs: Long = 0L,
     val lyricsOffsetMs: Long = 0L,
     val autoUpdateDelayMinutes: Int = 0,
+    val hasSeenIntro: Boolean = false,
 )
 
 /** Local JSON persistence backed by SharedPreferences. */
@@ -104,6 +105,7 @@ class VesperStore(context: Context) {
                 lastPositionMs = o.optLong("lastPositionMs", 0L).coerceAtLeast(0L),
                 lyricsOffsetMs = o.optLong("lyricsOffsetMs", 0L).coerceIn(-10_000L, 10_000L),
                 autoUpdateDelayMinutes = o.optInt("autoUpdateDelayMinutes", 0).coerceIn(0, 30),
+                hasSeenIntro = o.optBoolean("hasSeenIntro", false),
             )
         }.getOrDefault(VesperPersistedState())
     }
@@ -126,6 +128,7 @@ class VesperStore(context: Context) {
             put("lastPositionMs", state.lastPositionMs)
             put("lyricsOffsetMs", state.lyricsOffsetMs)
             put("autoUpdateDelayMinutes", state.autoUpdateDelayMinutes)
+            put("hasSeenIntro", state.hasSeenIntro)
             put("recent", state.recent.take(24).toJsonArray())
             put("likes", state.likes.toJsonArray())
             put("offlineTracks", state.offlineTracks.toJsonArray())

@@ -95,8 +95,8 @@ private fun VesperApp(vm: VesperViewModel) {
     val context = LocalContext.current
     val hostActivity = context as? Activity
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(ui.showSplash) {
-        if (!ui.showSplash && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+    LaunchedEffect(ui.showSplash, ui.showWelcomeGuide) {
+        if (!ui.showSplash && !ui.showWelcomeGuide && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -295,6 +295,22 @@ private fun VesperApp(vm: VesperViewModel) {
         }
 
         val update = ui.availableUpdate
+        if (ui.showWelcomeGuide) {
+            AlertDialog(
+                onDismissRequest = vm::dismissWelcomeGuide,
+                containerColor = Color(0xFF14162C),
+                title = { Text("Welcome to Vesper", color = Color.White) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text("Your music, shaped around you.", color = VesperColors.Violet, fontWeight = FontWeight.Bold)
+                        Text("Stream from JioSaavn and Audius, save local tracks, tune synced lyrics, and manage your queue in the player.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Vesper can show playback controls and optional lyrics in Android notifications. You can change that any time in Profile.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Likes and listening history personalize Your Vesper Mix. History tracking can be paused or cleared in Profile.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                },
+                confirmButton = { TextButton(onClick = vm::dismissWelcomeGuide) { Text("Get started", color = VesperColors.Violet) } },
+            )
+        }
         if (ui.showUpdatePrompt && update != null) {
             AlertDialog(
                 onDismissRequest = vm::dismissUpdatePrompt,
@@ -303,7 +319,7 @@ private fun VesperApp(vm: VesperViewModel) {
                 text = {
                     androidx.compose.foundation.layout.Column {
                         Text(update.versionName, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
-                        if (update.notes.isNotBlank()) Text(update.notes, color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (update.notes.isNotBlank()) Text(update.notes, color = VesperColors.TextDim, fontSize = 12.sp, maxLines = 8, modifier = Modifier.padding(top = 8.dp))
                         Text("Android will ask you to confirm installation after download.", color = VesperColors.TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
                     }
                 },

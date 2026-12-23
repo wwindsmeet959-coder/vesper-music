@@ -92,6 +92,7 @@ data class VesperUiState(
     val toast: String? = null,
     val availableUpdate: VesperUpdate? = null,
     val showUpdatePrompt: Boolean = false,
+    val showWelcomeGuide: Boolean = false,
 )
 
 class VesperViewModel(app: Application) : AndroidViewModel(app) {
@@ -243,7 +244,14 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissSplash() = _ui.update { it.copy(showSplash = false, showUpdatePrompt = it.availableUpdate != null) }
+    fun dismissSplash() = _ui.update {
+        it.copy(showSplash = false, showWelcomeGuide = !it.persisted.hasSeenIntro, showUpdatePrompt = it.persisted.hasSeenIntro && it.availableUpdate != null)
+    }
+    fun dismissWelcomeGuide() {
+        val updated = _ui.value.persisted.copy(hasSeenIntro = true)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated, showWelcomeGuide = false, showUpdatePrompt = it.availableUpdate != null) }
+    }
     fun replaySplash() = _ui.update { it.copy(showSplash = true) }
     fun setTab(tab: NavTab) = _ui.update { it.copy(activeTab = tab) }
     fun setLibOfflineTab(offline: Boolean) = _ui.update { it.copy(libOfflineTab = offline) }
@@ -324,7 +332,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 if (force) showToast("Vesper is up to date")
                 return@launch
             }
-            _ui.update { it.copy(availableUpdate = latest, showUpdatePrompt = !it.showSplash) }
+            _ui.update { it.copy(availableUpdate = latest, showUpdatePrompt = !it.showSplash && !it.showWelcomeGuide && it.persisted.hasSeenIntro) }
             val delayMinutes = _ui.value.persisted.autoUpdateDelayMinutes
             if (delayMinutes > 0) {
                 updateJob?.cancel()
