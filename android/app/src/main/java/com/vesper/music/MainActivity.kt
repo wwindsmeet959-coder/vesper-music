@@ -1,0 +1,203 @@
+package com.vesper.music
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vesper.music.player.NavTab
+import com.vesper.music.player.VesperViewModel
+import com.vesper.music.ui.AuroraBackdrop
+import com.vesper.music.ui.FloatingGlassNavDock
+import com.vesper.music.ui.FloatingGlassTopBar
+import com.vesper.music.ui.FloatingMiniPlayer
+import com.vesper.music.ui.HomeScreen
+import com.vesper.music.ui.LibraryScreen
+import com.vesper.music.ui.PlayerOverlay
+import com.vesper.music.ui.ProfileScreen
+import com.vesper.music.ui.SearchScreen
+import com.vesper.music.ui.SplashScreen
+
+class MainActivity : ComponentActivity() {
+    private val vm: VesperViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            VesperApp(vm)
+        }
+    }
+}
+
+@Composable
+private fun VesperApp(vm: VesperViewModel) {
+    val ui by vm.ui.collectAsState()
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.importOfflineUris(uris)
+    }
+
+    val avatarLetter = ui.persisted.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+    val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Artwork-reactive ambient aurora backdrop
+        AuroraBackdrop(trackId = ui.currentTrack?.id)
+
+        // Main active view
+        when (ui.activeTab) {
+            NavTab.HOME -> HomeScreen(
+                ui = ui,
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onToggleLike = vm::toggleLike,
+                onClearRecent = vm::clearRecent,
+                onRefresh = vm::loadHomeFeed,
+            )
+            NavTab.SEARCH -> SearchScreen(
+                ui = ui,
+                onQueryChange = vm::onSearchQueryChanged,
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onToggleLike = vm::toggleLike,
+            )
+            NavTab.LIBRARY -> LibraryScreen(
+                ui = ui,
+                onSetOfflineTab = vm::setLibOfflineTab,
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onToggleLike = vm::toggleLike,
+                onCreatePlaylist = vm::createPlaylist,
+                onImportOffline = { audioPicker.launch(arrayOf("audio/*")) },
+                onRemoveOffline = vm::removeOfflineTrack,
+            )
+            NavTab.PROFILE -> ProfileScreen(
+                ui = ui,
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onToggleLike = vm::toggleLike,
+                onUpdateName = vm::updateUserName,
+                onUpdateQuality = vm::updateQuality,
+            )
+        }
+
+        // Floating transparent glass top bar
+        FloatingGlassTopBar(
+            avatarLetter = avatarLetter,
+            onBrandClick = { vm.setTab(NavTab.HOME) },
+            onReplayIntro = vm::replaySplash,
+            onOpenPlayer = { vm.setPlayerOpen(true) },
+            onProfileClick = { vm.setTab(NavTab.PROFILE) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+
+        // Floating mini player (sits cleanly above bottom nav pill)
+        val current = ui.currentTrack
+        if (current != null && !ui.playerOpen) {
+            FloatingMiniPlayer(
+                track = current,
+                isPlaying = ui.isPlaying,
+                isLiked = ui.persisted.likes.any { it.id == current.id },
+                progress = progress,
+                onExpand = { vm.setPlayerOpen(true) },
+                onTogglePlay = vm::togglePlay,
+                onNext = vm::nextTrack,
+                onLike = { vm.toggleLike(current) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 86.dp),
+            )
+        }
+
+        // Floating Liquid Glass bottom navigation pill with iOS morphing slider
+        if (!ui.playerOpen) {
+            FloatingGlassNavDock(
+                activeTab = ui.activeTab,
+                onSelectTab = vm::setTab,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+
+        // Full-screen orientation-driven Player Overlay
+        PlayerOverlay(
+            ui = ui,
+            onClose = { vm.setPlayerOpen(false) },
+            onTogglePlay = vm::togglePlay,
+            onNext = vm::nextTrack,
+            onPrev = vm::prevTrack,
+            onSeekFraction = vm::seekToFraction,
+            onSeekSeconds = vm::seekToSeconds,
+            onToggleShuffle = vm::toggleShuffle,
+            onCycleRepeat = vm::cycleRepeat,
+            onCycleSpeed = vm::cycleSpeed,
+            onCycleSleep = vm::cycleSleepTimer,
+            onSetVolume = vm::setVolume,
+            onToggleLike = vm::toggleLike,
+            onSelectHzTab = vm::setHzTab,
+            onToggleVtDrawer = vm::setVtDrawer,
+            onCloseVtDrawer = vm::closeVtDrawer,
+            onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+            onApplyEqPreset = vm::applyEqPreset,
+            onSetEqBand = vm::setEqBand,
+            onAddToPlaylist = vm::addTrackToPlaylist,
+        )
+
+        // Toast pill
+        AnimatedVisibility(
+            visible = ui.toast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 72.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xE614162A))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) {
+                Text(ui.toast.orEmpty(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Launch Splash Animation
+        AnimatedVisibility(
+            visible = ui.showSplash,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            SplashScreen(onFinished = vm::dismissSplash)
+        }
+    }
+}

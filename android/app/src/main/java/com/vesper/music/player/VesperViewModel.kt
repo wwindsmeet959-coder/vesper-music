@@ -1,0 +1,562 @@
+package com.vesper.music.player
+
+import android.app.Application
+import android.media.audiofx.Equalizer
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.vesper.music.data.ArtistStat
+import com.vesper.music.data.HomeFeed
+import com.vesper.music.data.LyricsResult
+import com.vesper.music.data.MusicRepository
+import com.vesper.music.data.TrackSource
+import com.vesper.music.data.VesperPersistedState
+import com.vesper.music.data.VesperPlaylist
+import com.vesper.music.data.VesperPresets
+import com.vesper.music.data.VesperStore
+import com.vesper.music.data.VesperTrack
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.random.Random
+
+enum class NavTab(val label: String) { HOME("Home"), SEARCH("Search"), LIBRARY("Library"), PROFILE("Profile") }
+enum class RepeatMode { OFF, ALL, ONE }
+enum class HzPanelTab(val label: String) { LYRICS("Lyrics"), CONTROLS("Controls"), QUEUE("Queue"), EQ("EQ") }
+enum class VtDrawerMode { NONE, LYRICS, QUEUE, EQ }
+
+data class VesperUiState(
+    val showSplash: Boolean = true,
+    val activeTab: NavTab = NavTab.HOME,
+    val libOfflineTab: Boolean = false,
+    val homeLoading: Boolean = true,
+    val homeFeed: HomeFeed = HomeFeed(),
+    val searchQuery: String = "",
+    val searchLoading: Boolean = false,
+    val searchResults: List<VesperTrack> = emptyList(),
+    val searchJioCount: Int = 0,
+    val searchAudiusCount: Int = 0,
+    val persisted: VesperPersistedState = VesperPersistedState(),
+    val queue: List<VesperTrack> = emptyList(),
+    val queueIndex: Int = -1,
+    val currentTrack: VesperTrack? = null,
+    val currentBadge: String = "320 kbps",
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val speed: Float = 1f,
+    val sleepMinutes: Int = 0,
+    val volume: Float = 1f,
+    val playerOpen: Boolean = false,
+    val switchDirection: Int = 0, // +1 next, -1 prev
+    val switchSeq: Int = 0,
+    val lyrics: LyricsResult = LyricsResult(),
+    val lyricsLoading: Boolean = false,
+    val activeLyricIndex: Int = -1,
+    val hzTab: HzPanelTab = HzPanelTab.LYRICS,
+    val hzAutoMode: Boolean = true,
+    val vtDrawer: VtDrawerMode = VtDrawerMode.NONE,
+    val eqPresetId: String = "flat",
+    val eqGainsDb: List<Int> = listOf(0, 0, 0, 0, 0),
+    val toast: String? = null,
+)
+
+class VesperViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = MusicRepository()
+    private val store = VesperStore(app)
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(app).build()
+    private var equalizer: Equalizer? = null
+
+    private val _ui = MutableStateFlow(VesperUiState(persisted = store.load()))
+    val ui: StateFlow<VesperUiState> = _ui.asStateFlow()
+
+    private var searchJob: Job? = null
+    private var lyricsJob: Job? = null
+    private var sleepJob: Job? = null
+    private var toastJob: Job? = null
+    private var statAccumulator = 0L
+
+    init {
+        updateStreak()
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                _ui.update { it.copy(isPlaying = isPlaying) }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val buffering = playbackState == Player.STATE_BUFFERING
+                val dur = exoPlayer.duration.takeIf { it > 0 } ?: 0L
+                _ui.update { it.copy(isBuffering = buffering, durationMs = if (dur > 0) dur else it.durationMs) }
+                if (playbackState == Player.STATE_ENDED) onTrackEnded()
+            }
+        })
+
+        // Ticker for smooth seekbar, synced lyrics, and listening minutes
+        viewModelScope.launch {
+            while (true) {
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val dur = exoPlayer.duration.takeIf { it > 0 } ?: _ui.value.durationMs
+                val st = _ui.value
+                val lyricIdx = findActiveLyricIndex(st.lyrics, pos / 1000f)
+                if (pos != st.positionMs || lyricIdx != st.activeLyricIndex || dur != st.durationMs) {
+                    _ui.update {
+                        it.copy(
+                            positionMs = pos,
+                            durationMs = dur,
+                            activeLyricIndex = lyricIdx,
+                        )
+                    }
+                }
+                if (st.isPlaying) {
+                    statAccumulator += 300L
+                    if (statAccumulator >= 4_000L) {
+                        val deltaSec = statAccumulator / 1000L
+                        statAccumulator = 0L
+                        addListeningTime(deltaSec)
+                    }
+                }
+                delay(300L)
+            }
+        }
+
+        loadHomeFeed()
+    }
+
+    private fun updateStreak() {
+        val today = LocalDate.now().toString()
+        val yesterday = LocalDate.now().minusDays(1).toString()
+        val cur = _ui.value.persisted
+        if (cur.streakLastDate == today) return
+        val nextCount = if (cur.streakLastDate == yesterday) cur.streakCount + 1 else 1
+        val updated = cur.copy(streakCount = nextCount, streakLastDate = today)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+    }
+
+    private fun addListeningTime(seconds: Long) {
+        val today = LocalDate.now().toString()
+        val cur = _ui.value.persisted
+        val daily = cur.dailyActivity.toMutableMap()
+        daily[today] = (daily[today] ?: 0L) + seconds
+        val updated = cur.copy(totalSeconds = cur.totalSeconds + seconds, dailyActivity = daily)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+    }
+
+    fun showToast(message: String) {
+        toastJob?.cancel()
+        _ui.update { it.copy(toast = message) }
+        toastJob = viewModelScope.launch {
+            delay(2200)
+            _ui.update { it.copy(toast = null) }
+        }
+    }
+
+    fun dismissSplash() = _ui.update { it.copy(showSplash = false) }
+    fun replaySplash() = _ui.update { it.copy(showSplash = true) }
+    fun setTab(tab: NavTab) = _ui.update { it.copy(activeTab = tab) }
+    fun setLibOfflineTab(offline: Boolean) = _ui.update { it.copy(libOfflineTab = offline) }
+    fun setPlayerOpen(open: Boolean) = _ui.update { it.copy(playerOpen = open) }
+    fun setHzTab(tab: HzPanelTab) = _ui.update { it.copy(hzTab = tab, hzAutoMode = tab == HzPanelTab.LYRICS) }
+    fun setVtDrawer(mode: VtDrawerMode) = _ui.update { it.copy(vtDrawer = if (it.vtDrawer == mode) VtDrawerMode.NONE else mode) }
+    fun closeVtDrawer() = _ui.update { it.copy(vtDrawer = VtDrawerMode.NONE) }
+
+    fun loadHomeFeed() {
+        viewModelScope.launch {
+            _ui.update { it.copy(homeLoading = true) }
+            val feed = repo.loadHomeFeed()
+            _ui.update { it.copy(homeFeed = feed, homeLoading = false) }
+        }
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        _ui.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _ui.update { it.copy(searchResults = emptyList(), searchLoading = false, searchJioCount = 0, searchAudiusCount = 0) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            _ui.update { it.copy(searchLoading = true) }
+            val res = repo.search(query.trim())
+            _ui.update {
+                it.copy(
+                    searchResults = res.results,
+                    searchJioCount = res.jioCount,
+                    searchAudiusCount = res.audiusCount,
+                    searchLoading = false,
+                )
+            }
+        }
+    }
+
+    fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true) {
+        if (tracks.isEmpty()) return
+        val safeIdx = index.coerceIn(tracks.indices)
+        val track = tracks[safeIdx]
+        _ui.update {
+            it.copy(
+                queue = tracks,
+                queueIndex = safeIdx,
+                playerOpen = openPlayer || it.playerOpen,
+            )
+        }
+        startTrack(track, direction = 0)
+    }
+
+    private fun startTrack(track: VesperTrack, direction: Int) {
+        val st = _ui.value
+        _ui.update {
+            it.copy(
+                currentTrack = track,
+                positionMs = 0L,
+                durationMs = (track.durationSec ?: 0) * 1000L,
+                isBuffering = true,
+                switchDirection = direction,
+                switchSeq = it.switchSeq + 1,
+                lyrics = LyricsResult(),
+                lyricsLoading = true,
+                activeLyricIndex = -1,
+                hzAutoMode = true,
+            )
+        }
+        viewModelScope.launch {
+            val resolved = repo.resolveStreamUrl(track, st.persisted.quality)
+            if (resolved == null) {
+                _ui.update { it.copy(isBuffering = false, isPlaying = false) }
+                showToast("Couldn't stream \"${track.title}\"")
+                return@launch
+            }
+            val (url, badge) = resolved
+            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+            exoPlayer.prepare()
+            exoPlayer.playbackParameters = PlaybackParameters(st.speed)
+            exoPlayer.volume = st.volume
+            exoPlayer.play()
+            applyEqualizer()
+            _ui.update { it.copy(currentBadge = badge, isPlaying = true) }
+            recordPlay(track)
+            fetchLyrics(track)
+        }
+    }
+
+    private fun fetchLyrics(track: VesperTrack) {
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            val result = repo.lyrics.fetchLyrics(track)
+            if (_ui.value.currentTrack?.id != track.id) return@launch
+            _ui.update { cur ->
+                val nextHzTab = if (cur.hzAutoMode) {
+                    if (result.found) HzPanelTab.LYRICS else HzPanelTab.CONTROLS
+                } else cur.hzTab
+                cur.copy(lyrics = result, lyricsLoading = false, hzTab = nextHzTab)
+            }
+        }
+    }
+
+    private fun findActiveLyricIndex(lyrics: LyricsResult, timeSec: Float): Int {
+        if (!lyrics.synced || lyrics.lines.isEmpty()) return -1
+        var idx = -1
+        for (i in lyrics.lines.indices) {
+            if (timeSec >= lyrics.lines[i].timeSec - 0.15f) idx = i else break
+        }
+        return idx
+    }
+
+    private fun recordPlay(track: VesperTrack) {
+        val cur = _ui.value.persisted
+        val newRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(24)
+        val counts = cur.playCounts.toMutableMap()
+        val prev = counts[track.id]
+        counts[track.id] = ((prev?.first ?: 0) + 1) to track
+
+        val primaryArtist = track.artist.split(Regex(""",|&|\bfeat\.?\b|\bft\.?\b""", RegexOption.IGNORE_CASE))
+            .firstOrNull()?.trim().orEmpty()
+        val artists = cur.artistStats.toMutableMap()
+        if (primaryArtist.isNotBlank() && primaryArtist != "Local Artist") {
+            val aPrev = artists[primaryArtist]
+            artists[primaryArtist] = ArtistStat(
+                name = primaryArtist,
+                count = (aPrev?.count ?: 0) + 1,
+                imageUrl = track.imageUrl ?: aPrev?.imageUrl,
+            )
+        }
+        val updated = cur.copy(
+            totalPlays = cur.totalPlays + 1,
+            recent = newRecent,
+            playCounts = counts,
+            artistStats = artists,
+        )
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+    }
+
+    fun togglePlay() {
+        val cur = _ui.value
+        if (cur.currentTrack == null) {
+            val first = cur.homeFeed.latest.firstOrNull() ?: cur.persisted.offlineTracks.firstOrNull()
+            if (first != null) playQueue(cur.homeFeed.latest.ifEmpty { cur.persisted.offlineTracks }, 0, openPlayer = false)
+            return
+        }
+        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+    }
+
+    fun seekToFraction(fraction: Float) {
+        val dur = _ui.value.durationMs
+        if (dur > 0) exoPlayer.seekTo((dur * fraction.coerceIn(0f, 1f)).toLong())
+    }
+
+    fun seekToSeconds(sec: Float) {
+        exoPlayer.seekTo((sec * 1000f).toLong().coerceAtLeast(0L))
+    }
+
+    fun nextTrack() {
+        val cur = _ui.value
+        if (cur.queue.isEmpty()) return
+        val nextIdx = if (cur.shuffle && cur.queue.size > 1) {
+            var r: Int
+            do { r = Random.nextInt(cur.queue.size) } while (r == cur.queueIndex)
+            r
+        } else {
+            val n = cur.queueIndex + 1
+            if (n >= cur.queue.size) {
+                if (cur.repeatMode == RepeatMode.ALL) 0 else return
+            } else n
+        }
+        _ui.update { it.copy(queueIndex = nextIdx) }
+        startTrack(cur.queue[nextIdx], direction = 1)
+    }
+
+    fun prevTrack() {
+        val cur = _ui.value
+        if (cur.queue.isEmpty()) return
+        if (exoPlayer.currentPosition > 3000L) {
+            exoPlayer.seekTo(0L)
+            return
+        }
+        val prevIdx = if (cur.queueIndex - 1 < 0) cur.queue.lastIndex else cur.queueIndex - 1
+        _ui.update { it.copy(queueIndex = prevIdx) }
+        startTrack(cur.queue[prevIdx], direction = -1)
+    }
+
+    private fun onTrackEnded() {
+        if (_ui.value.repeatMode == RepeatMode.ONE) {
+            exoPlayer.seekTo(0L)
+            exoPlayer.play()
+        } else {
+            nextTrack()
+        }
+    }
+
+    fun toggleShuffle() {
+        val next = !_ui.value.shuffle
+        _ui.update { it.copy(shuffle = next) }
+        showToast(if (next) "Shuffle on" else "Shuffle off")
+    }
+
+    fun cycleRepeat() {
+        val next = when (_ui.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        _ui.update { it.copy(repeatMode = next) }
+        showToast("Repeat: ${next.name.lowercase()}")
+    }
+
+    fun cycleSpeed() {
+        val speeds = listOf(1f, 1.25f, 1.5f, 0.75f)
+        val curIdx = speeds.indexOf(_ui.value.speed).takeIf { it >= 0 } ?: 0
+        val next = speeds[(curIdx + 1) % speeds.size]
+        exoPlayer.playbackParameters = PlaybackParameters(next)
+        _ui.update { it.copy(speed = next) }
+        showToast("Speed ${next}x")
+    }
+
+    fun cycleSleepTimer() {
+        sleepJob?.cancel()
+        val steps = listOf(0, 15, 30, 60)
+        val curIdx = steps.indexOf(_ui.value.sleepMinutes).takeIf { it >= 0 } ?: 0
+        val next = steps[(curIdx + 1) % steps.size]
+        _ui.update { it.copy(sleepMinutes = next) }
+        if (next > 0) {
+            sleepJob = viewModelScope.launch {
+                delay(next * 60_000L)
+                exoPlayer.pause()
+                _ui.update { it.copy(sleepMinutes = 0) }
+                showToast("Sleep timer paused playback")
+            }
+            showToast("Sleep timer: $next min")
+        } else {
+            showToast("Sleep timer off")
+        }
+    }
+
+    fun setVolume(vol: Float) {
+        val clamped = vol.coerceIn(0f, 1f)
+        exoPlayer.volume = clamped
+        _ui.update { it.copy(volume = clamped) }
+    }
+
+    fun applyEqPreset(presetId: String) {
+        val preset = VesperPresets.eqPresets.firstOrNull { it.id == presetId } ?: return
+        _ui.update { it.copy(eqPresetId = preset.id, eqGainsDb = preset.gainsDb) }
+        applyEqualizer()
+        showToast("EQ: ${preset.label}")
+    }
+
+    fun setEqBand(bandIdx: Int, gainDb: Int) {
+        val next = _ui.value.eqGainsDb.toMutableList()
+        if (bandIdx in next.indices) next[bandIdx] = gainDb.coerceIn(-12, 12)
+        _ui.update { it.copy(eqPresetId = "custom", eqGainsDb = next) }
+        applyEqualizer()
+    }
+
+    private fun applyEqualizer() {
+        runCatching {
+            val session = exoPlayer.audioSessionId
+            if (session <= 0) return
+            if (equalizer == null) {
+                equalizer = Equalizer(0, session).apply { enabled = true }
+            }
+            val eq = equalizer ?: return
+            val bands = eq.numberOfBands.toInt()
+            val gains = _ui.value.eqGainsDb
+            val range = eq.bandLevelRange
+            for (b in 0 until minOf(bands, gains.size)) {
+                val mb = (gains[b] * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+                eq.setBandLevel(b.toShort(), mb)
+            }
+        }
+    }
+
+    fun toggleLike(track: VesperTrack) {
+        val cur = _ui.value.persisted
+        val exists = cur.likes.any { it.id == track.id }
+        val nextLikes = if (exists) cur.likes.filterNot { it.id == track.id } else listOf(track) + cur.likes
+        val updated = cur.copy(likes = nextLikes)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast(if (exists) "Removed from Liked Songs" else "Added to Liked Songs")
+    }
+
+    fun clearRecent() {
+        val updated = _ui.value.persisted.copy(recent = emptyList())
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Recently listened cleared")
+    }
+
+    fun createPlaylist(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val cur = _ui.value.persisted
+        val pl = VesperPlaylist(
+            id = "pl-${System.currentTimeMillis()}",
+            title = clean,
+            subtitle = "0 tracks",
+            mood = "CUSTOM",
+            colorStart = 0xFF1E3A8A,
+            colorEnd = 0xFF4C1D95,
+            tracks = emptyList(),
+            isCustom = true,
+        )
+        val updated = cur.copy(playlists = listOf(pl) + cur.playlists)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Created \"$clean\"")
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: VesperTrack) {
+        val cur = _ui.value.persisted
+        val updatedList = cur.playlists.map { pl ->
+            if (pl.id != playlistId || pl.tracks.any { it.id == track.id }) pl
+            else pl.copy(tracks = pl.tracks + track, subtitle = "${pl.tracks.size + 1} tracks")
+        }
+        val updated = cur.copy(playlists = updatedList)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Added to playlist")
+    }
+
+    fun importOfflineUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val resolver = getApplication<Application>().contentResolver
+        val added = buildList {
+            for (uri in uris) {
+                runCatching {
+                    resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                var displayName = "Local Track"
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) displayName = c.getString(0) ?: displayName
+                }
+                val base = displayName.replace(Regex("""\.[^.]+$"""), "").replace('_', ' ')
+                val parts = base.split(" - ")
+                val artist = if (parts.size > 1) parts[0].trim() else "Local Artist"
+                val title = if (parts.size > 1) parts.drop(1).joinToString(" - ").trim() else base.trim()
+                add(
+                    VesperTrack(
+                        id = "local-${System.currentTimeMillis()}-${Random.nextInt(1000, 9999)}",
+                        title = title.ifBlank { "Untitled Track" },
+                        artist = artist.ifBlank { "Local Artist" },
+                        album = "Offline Vault",
+                        source = TrackSource.OFFLINE,
+                        localUri = uri.toString(),
+                    )
+                )
+            }
+        }
+        if (added.isNotEmpty()) {
+            val cur = _ui.value.persisted
+            val updated = cur.copy(offlineTracks = added + cur.offlineTracks)
+            store.save(updated)
+            _ui.update { it.copy(persisted = updated) }
+            showToast("Saved ${added.size} offline track${if (added.size == 1) "" else "s"}")
+        }
+    }
+
+    fun removeOfflineTrack(id: String) {
+        val cur = _ui.value.persisted
+        val updated = cur.copy(offlineTracks = cur.offlineTracks.filterNot { it.id == id })
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Removed from Offline Vault")
+    }
+
+    fun updateUserName(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val updated = _ui.value.persisted.copy(userName = clean)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Profile updated")
+    }
+
+    fun updateQuality(quality: String) {
+        val updated = _ui.value.persisted.copy(quality = quality)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Quality: $quality")
+    }
+
+    override fun onCleared() {
+        equalizer?.release()
+        exoPlayer.release()
+        super.onCleared()
+    }
+}

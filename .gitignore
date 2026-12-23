@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+*.log
+*.apk
+*.aab
+*.keystore
+*.jks
+local.properties
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/.idea/

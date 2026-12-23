@@ -1,0 +1,170 @@
+package com.vesper.music.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+data class VesperPersistedState(
+    val userName: String = "Vesper Listener",
+    val quality: String = "auto",
+    val streakCount: Int = 1,
+    val streakLastDate: String = LocalDate.now().toString(),
+    val totalPlays: Int = 0,
+    val totalSeconds: Long = 0L,
+    val recent: List<VesperTrack> = emptyList(),
+    val likes: List<VesperTrack> = emptyList(),
+    val offlineTracks: List<VesperTrack> = emptyList(),
+    val playlists: List<VesperPlaylist> = emptyList(),
+    val playCounts: Map<String, Pair<Int, VesperTrack>> = emptyMap(),
+    val artistStats: Map<String, ArtistStat> = emptyMap(),
+    val dailyActivity: Map<String, Long> = emptyMap(),
+)
+
+/** Local JSON persistence backed by SharedPreferences. */
+class VesperStore(context: Context) {
+    private val prefs = context.getSharedPreferences("vesper_store_v1", Context.MODE_PRIVATE)
+
+    fun load(): VesperPersistedState {
+        val raw = prefs.getString("state", null) ?: return VesperPersistedState()
+        return runCatching {
+            val o = JSONObject(raw)
+            val recent = o.optJSONArray("recent").toTrackList()
+            val likes = o.optJSONArray("likes").toTrackList()
+            val offline = o.optJSONArray("offlineTracks").toTrackList()
+            val playlists = buildList {
+                val arr = o.optJSONArray("playlists") ?: return@buildList
+                for (i in 0 until arr.length()) {
+                    val p = arr.optJSONObject(i) ?: continue
+                    val tracks = p.optJSONArray("tracks").toTrackList()
+                    add(
+                        VesperPlaylist(
+                            id = p.optString("id"),
+                            title = p.optString("title"),
+                            subtitle = "${tracks.size} tracks",
+                            mood = "CUSTOM",
+                            colorStart = 0xFF1E3A8A,
+                            colorEnd = 0xFF4C1D95,
+                            tracks = tracks,
+                            isCustom = true,
+                        )
+                    )
+                }
+            }
+            val counts = buildMap {
+                val obj = o.optJSONObject("playCounts") ?: return@buildMap
+                obj.keys().forEach { k ->
+                    val entry = obj.optJSONObject(k) ?: return@forEach
+                    val t = entry.optJSONObject("track")?.toTrack() ?: return@forEach
+                    put(k, entry.optInt("count", 1) to t)
+                }
+            }
+            val artists = buildMap {
+                val obj = o.optJSONObject("artistStats") ?: return@buildMap
+                obj.keys().forEach { k ->
+                    val entry = obj.optJSONObject(k) ?: return@forEach
+                    put(k, ArtistStat(k, entry.optInt("count", 1), entry.optString("image").ifBlank { null }))
+                }
+            }
+            val daily = buildMap {
+                val obj = o.optJSONObject("dailyActivity") ?: return@buildMap
+                obj.keys().forEach { k -> put(k, obj.optLong(k, 0L)) }
+            }
+            VesperPersistedState(
+                userName = o.optString("userName", "Vesper Listener").ifBlank { "Vesper Listener" },
+                quality = o.optString("quality", "auto").ifBlank { "auto" },
+                streakCount = o.optInt("streakCount", 1).coerceAtLeast(1),
+                streakLastDate = o.optString("streakLastDate", LocalDate.now().toString()),
+                totalPlays = o.optInt("totalPlays", 0),
+                totalSeconds = o.optLong("totalSeconds", 0L),
+                recent = recent,
+                likes = likes,
+                offlineTracks = offline,
+                playlists = playlists,
+                playCounts = counts,
+                artistStats = artists,
+                dailyActivity = daily,
+            )
+        }.getOrDefault(VesperPersistedState())
+    }
+
+    fun save(state: VesperPersistedState) {
+        val o = JSONObject().apply {
+            put("userName", state.userName)
+            put("quality", state.quality)
+            put("streakCount", state.streakCount)
+            put("streakLastDate", state.streakLastDate)
+            put("totalPlays", state.totalPlays)
+            put("totalSeconds", state.totalSeconds)
+            put("recent", state.recent.take(24).toJsonArray())
+            put("likes", state.likes.toJsonArray())
+            put("offlineTracks", state.offlineTracks.toJsonArray())
+            put("playlists", JSONArray().apply {
+                state.playlists.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id)
+                        put("title", p.title)
+                        put("tracks", p.tracks.toJsonArray())
+                    })
+                }
+            })
+            put("playCounts", JSONObject().apply {
+                state.playCounts.forEach { (k, pair) ->
+                    put(k, JSONObject().apply {
+                        put("count", pair.first)
+                        put("track", pair.second.toJson())
+                    })
+                }
+            })
+            put("artistStats", JSONObject().apply {
+                state.artistStats.forEach { (k, stat) ->
+                    put(k, JSONObject().apply {
+                        put("count", stat.count)
+                        put("image", stat.imageUrl ?: "")
+                    })
+                }
+            })
+            put("dailyActivity", JSONObject().apply {
+                state.dailyActivity.forEach { (k, v) -> put(k, v) }
+            })
+        }
+        prefs.edit().putString("state", o.toString()).apply()
+    }
+
+    private fun VesperTrack.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("artist", artist)
+        put("album", album)
+        put("durationSec", durationSec ?: 0)
+        put("imageUrl", imageUrl ?: "")
+        put("supports320", supports320)
+        put("source", source.name)
+        put("streamUrl", streamUrl ?: "")
+        put("localUri", localUri ?: "")
+    }
+
+    private fun JSONObject.toTrack(): VesperTrack = VesperTrack(
+        id = optString("id"),
+        title = optString("title"),
+        artist = optString("artist"),
+        album = optString("album"),
+        durationSec = optInt("durationSec", 0).takeIf { it > 0 },
+        imageUrl = optString("imageUrl").ifBlank { null },
+        supports320 = optBoolean("supports320", false),
+        source = runCatching { TrackSource.valueOf(optString("source")) }.getOrDefault(TrackSource.JIOSAAVN),
+        streamUrl = optString("streamUrl").ifBlank { null },
+        localUri = optString("localUri").ifBlank { null },
+    )
+
+    private fun List<VesperTrack>.toJsonArray(): JSONArray = JSONArray().apply {
+        forEach { put(it.toJson()) }
+    }
+
+    private fun JSONArray?.toTrackList(): List<VesperTrack> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) optJSONObject(i)?.toTrack()?.let(::add)
+        }
+    }
+}
