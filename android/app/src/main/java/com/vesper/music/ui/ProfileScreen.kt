@@ -53,6 +53,10 @@ fun ProfileScreen(
     onToggleLike: (VesperTrack) -> Unit,
     onUpdateName: (String) -> Unit,
     onUpdateQuality: (String) -> Unit,
+    onHistoryEnabled: (Boolean) -> Unit,
+    onNotificationLyrics: (Boolean) -> Unit,
+    onReduceMotion: (Boolean) -> Unit,
+    onClearHistory: () -> Unit,
 ) {
     var showEditName by remember { mutableStateOf(false) }
     var draftName by remember(ui.persisted.userName) { mutableStateOf(ui.persisted.userName) }
@@ -279,6 +283,19 @@ fun ProfileScreen(
             }
         }
 
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 24.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("Listening & playback", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                PreferenceRow("Listening history", "Personalize your recents and insights", ui.persisted.historyEnabled, onHistoryEnabled)
+                PreferenceRow("Lyrics in media controls", "Show the current line on supported controls", ui.persisted.showLyricsInNotification, onNotificationLyrics)
+                PreferenceRow("Reduce motion", "Use calmer artwork and screen transitions", ui.persisted.reduceMotion, onReduceMotion)
+                TextButton(onClick = onClearHistory) { Text("Clear listening history", color = VesperColors.Violet) }
+            }
+        }
+
         item { CreatorFooterCard() }
     }
 
@@ -304,6 +321,21 @@ fun ProfileScreen(
                 TextButton(onClick = { showEditName = false }) { Text("Cancel", color = VesperColors.TextDim) }
             },
         )
+    }
+}
+
+@Composable
+private fun PreferenceRow(title: String, detail: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onChecked(!checked) }.padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = VesperColors.TextFaint, fontSize = 10.sp)
+        }
+        Text(if (checked) "ON" else "OFF", color = if (checked) VesperColors.Violet else VesperColors.TextFaint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

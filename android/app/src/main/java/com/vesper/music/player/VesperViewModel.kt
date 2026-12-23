@@ -71,6 +71,7 @@ data class VesperUiState(
     val switchSeq: Int = 0,
     val lyrics: LyricsResult = LyricsResult(),
     val lyricsStyle: LyricsStyle = LyricsStyle.KARAOKE,
+    val lyricsOffsetMs: Long = 0L,
     val lyricsLoading: Boolean = false,
     val activeLyricIndex: Int = -1,
     val hzTab: HzPanelTab = HzPanelTab.LYRICS,
@@ -89,7 +90,16 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var mediaController: MediaController? = null
     private var equalizer: Equalizer? = null
 
-    private val _ui = MutableStateFlow(VesperUiState(persisted = store.load()))
+    private val initialState = store.load()
+    private val _ui = MutableStateFlow(VesperUiState(
+        persisted = initialState,
+        queue = initialState.lastQueue,
+        queueIndex = initialState.lastQueueIndex.coerceIn(-1, initialState.lastQueue.lastIndex),
+        currentTrack = initialState.lastQueue.getOrNull(initialState.lastQueueIndex),
+        positionMs = initialState.lastPositionMs,
+        lyricsStyle = runCatching { LyricsStyle.valueOf(initialState.lyricsStyle) }.getOrDefault(LyricsStyle.KARAOKE),
+        lyricsOffsetMs = initialState.lyricsOffsetMs,
+    ))
     val ui: StateFlow<VesperUiState> = _ui.asStateFlow()
 
     private var searchJob: Job? = null
@@ -97,6 +107,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var sleepJob: Job? = null
     private var toastJob: Job? = null
     private var statAccumulator = 0L
+    private var lastQueueSaveMs = 0L
 
     init {
         updateStreak()
@@ -127,7 +138,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val dur = exoPlayer.duration.takeIf { it > 0 } ?: _ui.value.durationMs
                 val st = _ui.value
-                val lyricIdx = findActiveLyricIndex(st.lyrics, pos / 1000f)
+                val lyricIdx = findActiveLyricIndex(st.lyrics, pos / 1000f + st.lyricsOffsetMs / 1000f)
                 if (pos != st.positionMs || lyricIdx != st.activeLyricIndex || dur != st.durationMs) {
                     _ui.update {
                         it.copy(
@@ -138,6 +149,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (lyricIdx != st.activeLyricIndex) syncMediaMetadata()
+                if (System.currentTimeMillis() - lastQueueSaveMs >= 5_000L && st.currentTrack != null) {
+                    lastQueueSaveMs = System.currentTimeMillis()
+                    persistQueue(pos)
+                }
                 if (st.isPlaying) {
                     statAccumulator += 300L
                     if (statAccumulator >= 4_000L) {
@@ -151,9 +166,11 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         loadHomeFeed()
+        restorePlaybackPosition()
     }
 
     private fun updateStreak() {
+        if (!_ui.value.persisted.historyEnabled) return
         val today = LocalDate.now().toString()
         val yesterday = LocalDate.now().minusDays(1).toString()
         val cur = _ui.value.persisted
@@ -165,6 +182,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun addListeningTime(seconds: Long) {
+        if (!_ui.value.persisted.historyEnabled) return
         val today = LocalDate.now().toString()
         val cur = _ui.value.persisted
         val daily = cur.dailyActivity.toMutableMap()
@@ -189,7 +207,57 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     fun setLibOfflineTab(offline: Boolean) = _ui.update { it.copy(libOfflineTab = offline) }
     fun setPlayerOpen(open: Boolean) = _ui.update { it.copy(playerOpen = open) }
     fun setHzTab(tab: HzPanelTab) = _ui.update { it.copy(hzTab = tab, hzAutoMode = tab == HzPanelTab.LYRICS) }
-    fun setLyricsStyle(style: LyricsStyle) = _ui.update { it.copy(lyricsStyle = style) }
+    fun setLyricsStyle(style: LyricsStyle) {
+        val updated = _ui.value.persisted.copy(lyricsStyle = style.name)
+        store.save(updated)
+        _ui.update { it.copy(lyricsStyle = style, persisted = updated) }
+    }
+
+    fun setLyricsOffsetMs(offsetMs: Long) {
+        val bounded = offsetMs.coerceIn(-5_000L, 5_000L)
+        val updated = _ui.value.persisted.copy(lyricsOffsetMs = bounded)
+        store.save(updated)
+        _ui.update { it.copy(lyricsOffsetMs = bounded, persisted = updated) }
+    }
+
+    private fun persistQueue(position: Long = exoPlayer.currentPosition.coerceAtLeast(0L)) {
+        val st = _ui.value
+        if (st.currentTrack == null) return
+        val updated = st.persisted.copy(lastQueue = st.queue, lastQueueIndex = st.queueIndex, lastPositionMs = position)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+    }
+
+    private fun restorePlaybackPosition() {
+        val track = _ui.value.currentTrack ?: return
+        if (exoPlayer.currentMediaItem != null) return
+        viewModelScope.launch {
+            val resolved = repo.resolveStreamUrl(track, _ui.value.persisted.quality) ?: return@launch
+            val (url, badge) = resolved
+            val metadata = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
+                .setArtworkUri(track.imageUrl?.let(Uri::parse)).setSubtitle(track.source.name).setIsPlayable(true).build()
+            exoPlayer.setMediaItem(MediaItem.Builder().setMediaId(track.id).setUri(url).setMediaMetadata(metadata).build())
+            exoPlayer.prepare()
+            exoPlayer.seekTo(_ui.value.persisted.lastPositionMs)
+            _ui.update { it.copy(currentBadge = badge, durationMs = (track.durationSec ?: 0) * 1000L, isPlaying = false) }
+            fetchLyrics(track)
+        }
+    }
+
+    fun setHistoryEnabled(enabled: Boolean) = updatePreferences { copy(historyEnabled = enabled) }
+    fun setNotificationLyrics(enabled: Boolean) = updatePreferences { copy(showLyricsInNotification = enabled) }
+    fun setReduceMotion(enabled: Boolean) = updatePreferences { copy(reduceMotion = enabled) }
+    private fun updatePreferences(change: VesperPersistedState.() -> VesperPersistedState) {
+        val updated = _ui.value.persisted.change()
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+    }
+    fun clearListeningHistory() {
+        val updated = _ui.value.persisted.copy(recent = emptyList(), playCounts = emptyMap(), artistStats = emptyMap(), dailyActivity = emptyMap(), totalPlays = 0, totalSeconds = 0L)
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        showToast("Listening history cleared")
+    }
     fun setVtDrawer(mode: VtDrawerMode) = _ui.update { it.copy(vtDrawer = if (it.vtDrawer == mode) VtDrawerMode.NONE else mode) }
     fun closeVtDrawer() = _ui.update { it.copy(vtDrawer = VtDrawerMode.NONE) }
 
@@ -210,6 +278,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
         searchJob = viewModelScope.launch {
             delay(300)
+            val recentSearches = (listOf(query.trim()) + _ui.value.persisted.recentSearches.filterNot { it.equals(query.trim(), true) }).take(10)
+            val saved = _ui.value.persisted.copy(recentSearches = recentSearches)
+            store.save(saved)
+            _ui.update { it.copy(persisted = saved) }
             _ui.update { it.copy(searchLoading = true) }
             val res = repo.search(query.trim())
             _ui.update {
@@ -315,6 +387,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun recordPlay(track: VesperTrack) {
         val cur = _ui.value.persisted
+        if (!cur.historyEnabled) return
         val newRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(24)
         val counts = cur.playCounts.toMutableMap()
         val prev = counts[track.id]
@@ -355,7 +428,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         val track = _ui.value.currentTrack ?: return
         val index = exoPlayer.currentMediaItemIndex
         val item = exoPlayer.currentMediaItem ?: return
-        val lyric = _ui.value.lyrics.lines.getOrNull(_ui.value.activeLyricIndex)?.text
+        val lyric = if (_ui.value.persisted.showLyricsInNotification) _ui.value.lyrics.lines.getOrNull(_ui.value.activeLyricIndex)?.text else null
         val metadata = item.mediaMetadata.buildUpon()
             .setTitle(track.title)
             .setArtist(track.artist)
@@ -446,8 +519,14 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(sleepMinutes = next) }
         if (next > 0) {
             sleepJob = viewModelScope.launch {
-                delay(next * 60_000L)
+                delay((next * 60_000L - 10_000L).coerceAtLeast(0L))
+                val startVolume = _ui.value.volume
+                repeat(20) { step ->
+                    if (exoPlayer.isPlaying) exoPlayer.volume = startVolume * (1f - (step + 1) / 20f)
+                    delay(500L)
+                }
                 exoPlayer.pause()
+                exoPlayer.volume = startVolume
                 _ui.update { it.copy(sleepMinutes = 0) }
                 showToast("Sleep timer paused playback")
             }
@@ -603,6 +682,38 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         store.save(updated)
         _ui.update { it.copy(persisted = updated) }
         showToast("Quality: $quality")
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        val current = _ui.value
+        if (from !in current.queue.indices || to !in current.queue.indices || from == to) return
+        val next = current.queue.toMutableList().apply { add(to, removeAt(from)) }
+        val idx = when {
+            current.queueIndex == from -> to
+            from < to && current.queueIndex in (from + 1)..to -> current.queueIndex - 1
+            from > to && current.queueIndex in to until from -> current.queueIndex + 1
+            else -> current.queueIndex
+        }
+        _ui.update { it.copy(queue = next, queueIndex = idx) }
+        persistQueue()
+    }
+
+    fun removeQueueItem(index: Int) {
+        val current = _ui.value
+        if (index !in current.queue.indices) return
+        val next = current.queue.toMutableList().apply { removeAt(index) }
+        val nextIndex = if (next.isEmpty()) -1 else when {
+            index < current.queueIndex -> current.queueIndex - 1
+            index == current.queueIndex -> index.coerceAtMost(next.lastIndex)
+            else -> current.queueIndex
+        }
+        _ui.update { it.copy(queue = next, queueIndex = nextIndex) }
+        persistQueue()
+    }
+
+    fun clearQueue() {
+        _ui.update { it.copy(queue = emptyList(), queueIndex = -1) }
+        persistQueue()
     }
 
     override fun onCleared() {

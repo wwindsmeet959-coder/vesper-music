@@ -123,6 +123,25 @@ fun SearchScreen(
             }
         }
 
+        if (ui.searchQuery.isBlank() && ui.persisted.recentSearches.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Recent searches", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ui.persisted.recentSearches) { query ->
+                            Box(
+                                modifier = Modifier.clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.09f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .clickable { onQueryChange(query) }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                            ) { Text(query, color = Color.White, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
         if (ui.searchLoading) {
             item {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {

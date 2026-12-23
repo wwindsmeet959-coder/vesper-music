@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +113,10 @@ fun PlayerOverlay(
     onApplyEqPreset: (String) -> Unit,
     onSetEqBand: (Int, Int) -> Unit,
     onAddToPlaylist: (String, VesperTrack) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onSetLyricsOffset: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -124,8 +129,13 @@ fun PlayerOverlay(
         enter = slideInVertically(initialOffsetY = { it }, animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f)) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(260)) + fadeOut(),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AuroraBackdrop(ui.currentTrack?.id, playerPalette)
+        Box(
+            modifier = Modifier.fillMaxSize().clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) { /* Keep taps on the player surface from reaching the screen behind it. */ },
+        ) {
+            AuroraBackdrop(ui.currentTrack?.id, playerPalette, reduceMotion = ui.persisted.reduceMotion)
             VesperArtwork(
                 url = ui.currentTrack?.imageUrl,
                 fallbackTitle = ui.currentTrack?.title ?: "Vesper",
@@ -612,8 +622,8 @@ private fun VerticalPlayerStage(
                     Spacer(Modifier.height(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         when (ui.vtDrawer) {
-                            VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle)
-                            VtDrawerMode.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike)
+                            VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle, onSetLyricsOffset)
+                            VtDrawerMode.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike, onMoveQueueItem, onRemoveQueueItem, onClearQueue)
                             VtDrawerMode.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
                             VtDrawerMode.NONE -> {}
                         }
@@ -747,7 +757,7 @@ private fun VerticalPlayerStage(
 }
 
 @Composable
-private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit, onSelectStyle: (LyricsStyle) -> Unit) {
+private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit, onSelectStyle: (LyricsStyle) -> Unit, onSetOffset: (Long) -> Unit) {
     val listState = rememberLazyListState()
     LaunchedEffect(ui.activeLyricIndex) {
         if (ui.activeLyricIndex >= 0 && ui.lyrics.synced) {
@@ -769,6 +779,16 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                     Text(style.label, color = if (selected) Color.White else VesperColors.TextDim, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Sync", color = VesperColors.TextFaint, fontSize = 10.sp)
+            Slider(
+                value = ui.lyricsOffsetMs / 1000f,
+                onValueChange = { onSetOffset((it * 1000).toLong()) },
+                valueRange = -5f..5f,
+                modifier = Modifier.weight(1f).height(24.dp),
+            )
+            Text("${if (ui.lyricsOffsetMs >= 0) "+" else ""}${ui.lyricsOffsetMs / 1000f}s", color = VesperColors.TextDim, fontSize = 10.sp)
         }
         Spacer(Modifier.height(7.dp))
         if (ui.lyricsStyle == LyricsStyle.WAVES && ui.isPlaying) {
@@ -831,6 +851,9 @@ private fun QueuePaneContent(
     ui: VesperUiState,
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
     onToggleLike: (VesperTrack) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onClearQueue: () -> Unit,
 ) {
     val likedIds = ui.persisted.likes.map { it.id }.toSet()
     if (ui.queue.isEmpty()) {
@@ -838,7 +861,11 @@ private fun QueuePaneContent(
             Text("Queue is empty.", color = VesperColors.TextDim, fontSize = 13.sp)
         }
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End) {
+                Text("Clear queue", color = VesperColors.Violet, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClearQueue).padding(8.dp))
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
             itemsIndexed(ui.queue) { idx, t ->
                 TrackRowItem(
                     track = t,
@@ -847,7 +874,15 @@ private fun QueuePaneContent(
                     isLiked = t.id in likedIds,
                     onPlay = { onPlayQueue(ui.queue, idx) },
                     onLike = { onToggleLike(t) },
+                    trailingAction = {
+                        Row {
+                            Text("↑", color = Color.White.copy(alpha = if (idx > 0) 0.8f else 0.25f), modifier = Modifier.clickable(enabled = idx > 0) { onMoveQueueItem(idx, idx - 1) }.padding(3.dp))
+                            Text("↓", color = Color.White.copy(alpha = if (idx < ui.queue.lastIndex) 0.8f else 0.25f), modifier = Modifier.clickable(enabled = idx < ui.queue.lastIndex) { onMoveQueueItem(idx, idx + 1) }.padding(3.dp))
+                            Text("×", color = VesperColors.TextDim, modifier = Modifier.clickable { onRemoveQueueItem(idx) }.padding(3.dp))
+                        }
+                    },
                 )
+            }
             }
         }
     }

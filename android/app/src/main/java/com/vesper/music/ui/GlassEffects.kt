@@ -216,7 +216,7 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
 }
 
 @Composable
-fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifier: Modifier = Modifier) {
+fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
     val fallback = VesperColors.paletteFor(trackId)
     val p1 = artworkPalette?.getOrNull(0) ?: fallback.first
     val p2 = artworkPalette?.getOrNull(1) ?: fallback.second
@@ -236,9 +236,10 @@ fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifi
     Canvas(modifier = modifier.fillMaxSize().background(VesperColors.Bg)) {
         val w = size.width
         val h = size.height
-        val o1 = Offset(w * (0.18f + 0.14f * cos(phase)), h * (0.14f + 0.09f * sin(phase)))
-        val o2 = Offset(w * (0.84f + 0.12f * sin(phase)), h * (0.80f + 0.10f * cos(phase)))
-        val o3 = Offset(w * (0.50f + 0.18f * cos(phase * 0.8f + 1.2f)), h * (0.45f + 0.12f * sin(phase * 0.7f)))
+        val motion = if (reduceMotion) 0f else 1f
+        val o1 = Offset(w * (0.18f + 0.14f * motion * cos(phase)), h * (0.14f + 0.09f * motion * sin(phase)))
+        val o2 = Offset(w * (0.84f + 0.12f * motion * sin(phase)), h * (0.80f + 0.10f * motion * cos(phase)))
+        val o3 = Offset(w * (0.50f + 0.18f * motion * cos(phase * 0.8f + 1.2f)), h * (0.45f + 0.12f * motion * sin(phase * 0.7f)))
 
         drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.34f), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
         drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.30f), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)

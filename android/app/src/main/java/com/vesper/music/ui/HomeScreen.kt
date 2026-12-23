@@ -57,6 +57,8 @@ fun HomeScreen(
     val greeting = if (hr < 12) "GOOD MORNING" else if (hr < 17) "GOOD AFTERNOON" else "GOOD EVENING"
     val likedIds = ui.persisted.likes.map { it.id }.toSet()
     val frequent = ui.persisted.playCounts.values.sortedByDescending { it.first }.take(6)
+    val tasteMix = (ui.persisted.likes + frequent.map { it.second } + ui.persisted.recent + ui.homeFeed.latest)
+        .distinctBy { it.id }.take(12)
 
     val inf = rememberInfiniteTransition(label = "heroSpin")
     val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(15_000, easing = LinearEasing)), label = "spin")
@@ -153,7 +155,7 @@ fun HomeScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { StatusChip("🔥", "${ui.persisted.streakCount} day streak", VesperColors.Amber) }
-                item { StatusChip("◉", if (ui.persisted.quality == "auto") "320 kbps HD" else "${ui.persisted.quality} kbps", VesperColors.Sky) }
+                item { StatusChip("◉", if (ui.persisted.quality == "auto") "Auto quality" else "${ui.persisted.quality} kbps", VesperColors.Sky) }
                 item { StatusChip("●", if (ui.homeFeed.audiusOnline) "JioSaavn + Audius" else "JioSaavn Live", VesperColors.Emerald) }
             }
         }
@@ -192,6 +194,23 @@ fun HomeScreen(
                             isPlaying = ui.currentTrack?.id == t.id,
                             onClick = { onPlayQueue(ui.homeFeed.latest, i) },
                             modifier = Modifier.width(148.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (tasteMix.isNotEmpty()) {
+            item {
+                SectionHeader("Your Vesper Mix", "Play mix") { onPlayQueue(tasteMix, 0) }
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(tasteMix) { i, track ->
+                        SongCardItem(
+                            track = track,
+                            isPlaying = ui.currentTrack?.id == track.id,
+                            onClick = { onPlayQueue(tasteMix, i) },
+                            modifier = Modifier.width(142.dp),
                         )
                     }
                 }

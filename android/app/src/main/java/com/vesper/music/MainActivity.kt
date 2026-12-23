@@ -118,7 +118,7 @@ private fun VesperApp(vm: VesperViewModel) {
 
     Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
         // Artwork-reactive ambient aurora backdrop
-        AuroraBackdrop(trackId = ui.currentTrack?.id)
+        AuroraBackdrop(trackId = ui.currentTrack?.id, reduceMotion = ui.persisted.reduceMotion)
 
         // Main active view
         when (ui.activeTab) {
@@ -150,6 +150,10 @@ private fun VesperApp(vm: VesperViewModel) {
                 onToggleLike = vm::toggleLike,
                 onUpdateName = vm::updateUserName,
                 onUpdateQuality = vm::updateQuality,
+                onHistoryEnabled = vm::setHistoryEnabled,
+                onNotificationLyrics = vm::setNotificationLyrics,
+                onReduceMotion = vm::setReduceMotion,
+                onClearHistory = vm::clearListeningHistory,
             )
         }
 
@@ -225,6 +229,10 @@ private fun VesperApp(vm: VesperViewModel) {
             onApplyEqPreset = vm::applyEqPreset,
             onSetEqBand = vm::setEqBand,
             onAddToPlaylist = vm::addTrackToPlaylist,
+            onMoveQueueItem = vm::moveQueueItem,
+            onRemoveQueueItem = vm::removeQueueItem,
+            onClearQueue = vm::clearQueue,
+            onSetLyricsOffset = vm::setLyricsOffsetMs,
         )
 
         // Toast pill

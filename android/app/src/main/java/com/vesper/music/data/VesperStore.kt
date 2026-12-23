@@ -19,6 +19,15 @@ data class VesperPersistedState(
     val playCounts: Map<String, Pair<Int, VesperTrack>> = emptyMap(),
     val artistStats: Map<String, ArtistStat> = emptyMap(),
     val dailyActivity: Map<String, Long> = emptyMap(),
+    val lyricsStyle: String = "KARAOKE",
+    val showLyricsInNotification: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val historyEnabled: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
+    val lastQueue: List<VesperTrack> = emptyList(),
+    val lastQueueIndex: Int = -1,
+    val lastPositionMs: Long = 0L,
+    val lyricsOffsetMs: Long = 0L,
 )
 
 /** Local JSON persistence backed by SharedPreferences. */
@@ -84,6 +93,15 @@ class VesperStore(context: Context) {
                 playCounts = counts,
                 artistStats = artists,
                 dailyActivity = daily,
+                lyricsStyle = o.optString("lyricsStyle", "KARAOKE"),
+                showLyricsInNotification = o.optBoolean("showLyricsInNotification", true),
+                reduceMotion = o.optBoolean("reduceMotion", false),
+                historyEnabled = o.optBoolean("historyEnabled", true),
+                recentSearches = (o.optJSONArray("recentSearches")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()).take(10),
+                lastQueue = o.optJSONArray("lastQueue").toTrackList(),
+                lastQueueIndex = o.optInt("lastQueueIndex", -1),
+                lastPositionMs = o.optLong("lastPositionMs", 0L).coerceAtLeast(0L),
+                lyricsOffsetMs = o.optLong("lyricsOffsetMs", 0L).coerceIn(-10_000L, 10_000L),
             )
         }.getOrDefault(VesperPersistedState())
     }
@@ -96,6 +114,15 @@ class VesperStore(context: Context) {
             put("streakLastDate", state.streakLastDate)
             put("totalPlays", state.totalPlays)
             put("totalSeconds", state.totalSeconds)
+            put("lyricsStyle", state.lyricsStyle)
+            put("showLyricsInNotification", state.showLyricsInNotification)
+            put("reduceMotion", state.reduceMotion)
+            put("historyEnabled", state.historyEnabled)
+            put("recentSearches", JSONArray(state.recentSearches.take(10)))
+            put("lastQueue", state.lastQueue.take(100).toJsonArray())
+            put("lastQueueIndex", state.lastQueueIndex)
+            put("lastPositionMs", state.lastPositionMs)
+            put("lyricsOffsetMs", state.lyricsOffsetMs)
             put("recent", state.recent.take(24).toJsonArray())
             put("likes", state.likes.toJsonArray())
             put("offlineTracks", state.offlineTracks.toJsonArray())
