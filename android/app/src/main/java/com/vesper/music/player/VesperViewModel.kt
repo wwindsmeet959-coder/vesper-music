@@ -12,7 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media.session.MediaSessionCompat
+import android.support.v4.media.session.MediaSessionCompat
 import com.vesper.music.data.ArtistStat
 import com.vesper.music.data.HomeFeed
 import com.vesper.music.data.LyricsResult

@@ -3,7 +3,7 @@ package com.vesper.music.player
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.media.session.MediaSessionCompat
+import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 
 /** Dispatches lock-screen and notification media buttons to the active Vesper session. */
