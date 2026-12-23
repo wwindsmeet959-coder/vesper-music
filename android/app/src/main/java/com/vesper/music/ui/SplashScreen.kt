@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -159,7 +160,10 @@ fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
             Text("SOUND IN A NEW LIGHT", color = Color(0xFFD2D0E4).copy(alpha = wordmarkAlpha * 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.1.sp)
             Spacer(Modifier.height(28.dp))
             Box(Modifier.size(width = 112.dp, height = 2.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxSize().scale(scaleX = progress, scaleY = 1f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)).background(Brush.horizontalGradient(listOf(Color(0xFF78E7FF), Color(0xFFC8A6FF), Color(0xFFFF82CE)))))
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = progress
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                }.background(Brush.horizontalGradient(listOf(Color(0xFF78E7FF), Color(0xFFC8A6FF), Color(0xFFFF82CE)))))
             }
         }
         Text(
