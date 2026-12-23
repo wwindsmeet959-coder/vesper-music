@@ -291,7 +291,7 @@ private fun VesperApp(vm: VesperViewModel) {
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            SplashScreen(onFinished = vm::dismissSplash)
+            SplashScreen(onFinished = vm::dismissSplash, reduceMotion = ui.persisted.reduceMotion)
         }
 
         val update = ui.availableUpdate

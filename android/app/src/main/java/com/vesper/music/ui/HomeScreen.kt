@@ -65,8 +65,8 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 112.dp, bottom = 186.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 154.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Hero Card
         item {
@@ -151,12 +151,28 @@ fun HomeScreen(
             }
         }
 
-        // Quick status chips
+        // One-tap listening modes build a queue from music already available in this session.
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { StatusChip("🔥", "${ui.persisted.streakCount} day streak", VesperColors.Amber) }
-                item { StatusChip("◉", if (ui.persisted.quality == "auto") "Auto quality" else "${ui.persisted.quality} kbps", VesperColors.Sky) }
-                item { StatusChip("●", if (ui.homeFeed.audiusOnline) "JioSaavn + Audius" else "JioSaavn Live", VesperColors.Emerald) }
+            val vibes = listOf(
+                VibeMix("YOUR ROTATION", "Made from your listening", "✦", tasteMix, VesperColors.Violet),
+                VibeMix("LATE NIGHT", "Easy, slower picks", "☾", ui.homeFeed.chill, VesperColors.Sky),
+                VibeMix("FRESH FINDS", "New and trending", "↗", ui.homeFeed.trending + ui.homeFeed.latest, VesperColors.Pink),
+                VibeMix("GLOBAL PULSE", "Sounds from everywhere", "◎", ui.homeFeed.global, VesperColors.Emerald),
+            ).map { it.copy(tracks = it.tracks.distinctBy(VesperTrack::id)) }.filter { it.tracks.isNotEmpty() }
+            if (vibes.isNotEmpty()) {
+                SectionHeader("Pick a vibe", "Shuffle") {
+                    val pool = vibes.flatMap(VibeMix::tracks).distinctBy(VesperTrack::id).shuffled()
+                    if (pool.isNotEmpty()) onPlayQueue(pool, 0)
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(vibes) { _, vibe ->
+                        VibeMixCard(vibe) {
+                            val queue = vibe.tracks.shuffled()
+                            if (queue.isNotEmpty()) onPlayQueue(queue, 0)
+                        }
+                    }
+                }
             }
         }
 
@@ -306,16 +322,35 @@ private fun SectionHeader(title: String, actionLabel: String? = null, onAction: 
     }
 }
 
+private data class VibeMix(
+    val title: String,
+    val subtitle: String,
+    val glyph: String,
+    val tracks: List<VesperTrack>,
+    val accent: Color,
+)
+
 @Composable
-private fun StatusChip(dot: String, label: String, dotColor: Color) {
-    Row(
+private fun VibeMixCard(vibe: VibeMix, onClick: () -> Unit) {
+    Column(
         modifier = Modifier
-            .liquidGlass(cornerRadius = 99.dp, alphaBoost = 0.9f, elevation = 6.dp)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .width(188.dp)
+            .liquidGlass(cornerRadius = 22.dp, alphaBoost = 1.05f, elevation = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(dot, color = dotColor, fontSize = 11.sp)
-        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(vibe.accent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) { Text(vibe.glyph, color = vibe.accent, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+            Column {
+                Text(vibe.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                Text("${vibe.tracks.size} tracks", color = VesperColors.TextFaint, fontSize = 10.sp)
+            }
+        }
+        Text(vibe.subtitle, color = VesperColors.TextDim, fontSize = 11.sp, maxLines = 1)
     }
 }

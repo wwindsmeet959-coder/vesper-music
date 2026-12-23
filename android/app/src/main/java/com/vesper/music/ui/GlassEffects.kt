@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vesper.music.data.TrackSource
-import com.vesper.music.data.VesperPresets
 import com.vesper.music.data.VesperTrack
 import com.vesper.music.player.VesperArtwork
 import kotlin.math.PI
@@ -404,39 +403,25 @@ fun CreatorFooterCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 6.dp)
-            .liquidGlass(cornerRadius = 26.dp)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(top = 8.dp, bottom = 4.dp)
+            .liquidGlass(cornerRadius = 22.dp, alphaBoost = 0.75f, elevation = 5.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFFF472B6))))
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6).copy(alpha = 0.7f), Color(0xFF22C5D9).copy(alpha = 0.6f))))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("★", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("V", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
             }
             Column {
-                Text(VesperPresets.creatorRole.uppercase(), color = VesperColors.Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Text(VesperPresets.creatorName, color = VesperColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Text(VesperPresets.creatorBio, color = VesperColors.TextDim, fontSize = 12.sp, lineHeight = 17.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Creator Info Coming Soon", "Liquid Glass Edition").forEach { tag ->
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(tag, color = VesperColors.Text, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                }
+                Text("YOUR MUSIC, YOUR MOMENT", color = VesperColors.Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Made personal with Vesper", color = VesperColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

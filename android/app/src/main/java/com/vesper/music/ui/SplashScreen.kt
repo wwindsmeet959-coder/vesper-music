@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,14 +16,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,9 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -52,106 +48,126 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** A short portal-to-signal brand reveal. Tap anywhere to skip. */
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
-    var entered by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (entered) 1f else 0.4f, spring(dampingRatio = 0.58f, stiffness = 220f), label = "s")
-    val alpha by animateFloatAsState(if (entered) 1f else 0f, tween(550), label = "a")
-    val progress by animateFloatAsState(if (entered) 1f else 0f, tween(1750, delayMillis = 350, easing = FastOutSlowInEasing), label = "p")
-
-    val inf = rememberInfiniteTransition(label = "splash")
-    val orbit by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(3400, easing = LinearEasing)), label = "orb")
-    val barWave by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "bars")
-
+fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
+    var started by remember { mutableStateOf(false) }
+    val reveal by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 120 else 760, easing = FastOutSlowInEasing),
+        label = "portalReveal",
+    )
+    val logoScale by animateFloatAsState(
+        targetValue = if (started) 1f else 0.52f,
+        animationSpec = tween(if (reduceMotion) 120 else 920, delayMillis = if (reduceMotion) 0 else 220, easing = FastOutSlowInEasing),
+        label = "signalScale",
+    )
+    val wordmarkAlpha by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 100 else 620, delayMillis = if (reduceMotion) 0 else 680),
+        label = "wordmarkReveal",
+    )
+    val progress by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 100 else 1500, delayMillis = if (reduceMotion) 0 else 250, easing = FastOutSlowInEasing),
+        label = "loadingTrace",
+    )
+    val loop = rememberInfiniteTransition(label = "signalField")
+    val phase by loop.animateFloat(
+        0f, (2f * PI).toFloat(),
+        infiniteRepeatable(tween(if (reduceMotion) 5000 else 2800, easing = LinearEasing), RepeatMode.Restart),
+        label = "signalPhase",
+    )
     LaunchedEffect(Unit) {
-        entered = true
-        delay(2350)
+        started = true
+        delay(if (reduceMotion) 800 else 2450)
         onFinished()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.radialGradient(listOf(Color(0xFF171526), Color(0xFF08090F), Color(0xFF030406))))
+            .background(Color(0xFF030407))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onFinished),
         contentAlignment = Alignment.Center,
     ) {
-        // Concentric glass rings + orbiting orbs
-        Canvas(modifier = Modifier.size(340.dp)) {
+        // Soft, offset light fields give depth without competing with the mark.
+        Box(Modifier.size(300.dp).align(Alignment.Center).blur(78.dp).background(Brush.radialGradient(listOf(Color(0xFF5B36C9).copy(alpha = 0.36f * reveal), Color.Transparent))))
+        Box(Modifier.size(240.dp).align(Alignment.Center).padding(start = 115.dp, top = 130.dp).blur(65.dp).background(Brush.radialGradient(listOf(Color(0xFF0787A8).copy(alpha = 0.28f * reveal), Color.Transparent))))
+
+        Canvas(Modifier.size(340.dp).alpha(reveal)) {
             val c = center
-            listOf(92.dp.toPx(), 132.dp.toPx(), 164.dp.toPx()).forEachIndexed { idx, r ->
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.16f - idx * 0.04f),
-                    radius = r * scale,
-                    center = c,
-                    style = Stroke(width = 1.dp.toPx()),
+            val scale = size.minDimension / 340.dp.toPx()
+            val base = 70.dp.toPx() * scale
+            // Portal rings open at different speeds; the sweep gives a brief lens flare.
+            listOf(1f to 0.20f, 1.42f to 0.13f, 1.92f to 0.075f).forEachIndexed { i, (factor, a) ->
+                val r = base * factor * (0.82f + reveal * 0.18f) + sin(phase + i) * 2.dp.toPx()
+                drawCircle(Color(0xFFC9B9FF).copy(alpha = a * reveal), r, c, style = Stroke(width = (if (i == 0) 1.5f else 1f) * scale))
+            }
+            val rayRadius = 158.dp.toPx() * scale
+            repeat(32) { i ->
+                val angle = i * (2f * PI.toFloat() / 32f) + phase * 0.12f
+                val inner = 98.dp.toPx() * scale
+                val strength = (0.12f + 0.5f * ((sin(phase * 1.7f + i * 0.8f) + 1f) / 2f)) * reveal
+                drawLine(
+                    color = listOf(Color(0xFFBFA9FF), Color(0xFF70DAFF), Color(0xFFFF88D1))[i % 3].copy(alpha = strength),
+                    start = Offset(c.x + cos(angle) * inner, c.y + sin(angle) * inner),
+                    end = Offset(c.x + cos(angle) * rayRadius, c.y + sin(angle) * rayRadius),
+                    strokeWidth = (if (i % 4 == 0) 1.5f else 0.7f) * scale,
                 )
             }
-            val orb1 = Offset(c.x + cos(orbit) * 114.dp.toPx(), c.y + sin(orbit) * 114.dp.toPx())
-            val orb2 = Offset(c.x + cos(orbit + PI.toFloat()) * 144.dp.toPx(), c.y + sin(orbit + PI.toFloat()) * 144.dp.toPx())
-            drawCircle(Color.White, radius = 5.dp.toPx(), center = orb1)
-            drawCircle(Color(0xFFC4B5FD).copy(alpha = 0.45f), radius = 14.dp.toPx(), center = orb1)
-            drawCircle(Color(0xFFFBCFE8), radius = 4.dp.toPx(), center = orb2)
+            // Bright arc marks the lens opening, then settles into the Vesper orbit.
+            val sweep = 105f + reveal * 235f
+            drawArc(
+                brush = Brush.sweepGradient(listOf(Color.Transparent, Color(0xFF8DEBFF), Color(0xFFE6D7FF), Color(0xFFFF86D4), Color.Transparent), center = c),
+                startAngle = phase * 30f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(c.x - base * 1.42f, c.y - base * 1.42f),
+                size = Size(base * 2.84f, base * 2.84f),
+                style = Stroke(width = 2.5.dp.toPx() * scale),
+            )
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.alpha(alpha),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(
                 modifier = Modifier
-                    .size(122.dp)
-                    .scale(scale)
-                    .liquidGlass(cornerRadius = 34.dp, alphaBoost = 1.35f, elevation = 24.dp),
+                    .size(126.dp)
+                    .scale(logoScale)
+                    .liquidGlass(cornerRadius = 38.dp, alphaBoost = 1.4f, elevation = 32.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(64.dp)) {
-                    val heights = listOf(0.45f, 0.85f, 1.0f, 0.72f, 0.38f)
-                    val bw = 6.dp.toPx()
+                Canvas(Modifier.size(64.dp)) {
+                    val heights = listOf(0.36f, 0.72f, 1f, 0.78f, 0.48f)
+                    val bw = size.width * 0.105f
                     val gap = (size.width - bw * heights.size) / (heights.size - 1)
                     heights.forEachIndexed { i, base ->
-                        val pulse = (0.72f + 0.28f * sin(barWave + i * 0.9f)).coerceIn(0.35f, 1.08f)
+                        val pulse = if (reduceMotion) 0.92f else 0.66f + 0.34f * ((sin(phase * 2f + i * 0.8f) + 1f) / 2f)
                         val h = size.height * base * pulse
                         drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(Color(0xFFE9D5FF), Color(0xFF7DD3FC), Color(0xFFF472B6))),
+                            brush = Brush.verticalGradient(listOf(Color(0xFFF3EFFF), Color(0xFF83E8FF), Color(0xFFD38CFF))),
                             topLeft = Offset(i * (bw + gap), (size.height - h) / 2f),
                             size = Size(bw, h),
-                            cornerRadius = CornerRadius(bw / 2f, bw / 2f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw, bw),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Text("Vesper", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp)
-            Text("PURE LIQUID SOUND", color = VesperColors.TextDim, fontSize = 12.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(24.dp))
-            Box(
-                modifier = Modifier
-                    .width(156.dp)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(Color(0xFFC4B5FD), Color(0xFF60A5FA), Color(0xFFF472B6)))),
-                )
+            Spacer(Modifier.height(25.dp))
+            Text("VESPER", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 7.sp, modifier = Modifier.alpha(wordmarkAlpha))
+            Spacer(Modifier.height(7.dp))
+            Text("SOUND IN A NEW LIGHT", color = Color(0xFFD2D0E4).copy(alpha = wordmarkAlpha * 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.1.sp)
+            Spacer(Modifier.height(28.dp))
+            Box(Modifier.size(width = 112.dp, height = 2.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+                Box(Modifier.fillMaxSize().scale(scaleX = progress, scaleY = 1f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)).background(Brush.horizontalGradient(listOf(Color(0xFF78E7FF), Color(0xFFC8A6FF), Color(0xFFFF82CE)))))
             }
         }
-
         Text(
-            text = "TAP TO ENTER",
-            color = Color.White.copy(alpha = 0.45f),
-            fontSize = 11.sp,
-            letterSpacing = 2.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 30.dp),
+            "TAP TO ENTER",
+            color = Color.White.copy(alpha = 0.44f),
+            fontSize = 10.sp,
+            letterSpacing = 2.3.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 30.dp),
         )
     }
 }
