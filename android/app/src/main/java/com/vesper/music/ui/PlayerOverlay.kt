@@ -217,6 +217,10 @@ fun PlayerOverlay(
                         onPlayQueue = onPlayQueue,
                         onApplyEqPreset = onApplyEqPreset,
                         onSetEqBand = onSetEqBand,
+                        onMoveQueueItem = onMoveQueueItem,
+                        onRemoveQueueItem = onRemoveQueueItem,
+                        onClearQueue = onClearQueue,
+                        onSetLyricsOffset = onSetLyricsOffset,
                     )
                 } else {
                     VerticalPlayerStage(
@@ -238,6 +242,10 @@ fun PlayerOverlay(
                         onPlayQueue = onPlayQueue,
                         onApplyEqPreset = onApplyEqPreset,
                         onSetEqBand = onSetEqBand,
+                        onMoveQueueItem = onMoveQueueItem,
+                        onRemoveQueueItem = onRemoveQueueItem,
+                        onClearQueue = onClearQueue,
+                        onSetLyricsOffset = onSetLyricsOffset,
                     )
                 }
             }
@@ -320,6 +328,10 @@ private fun HorizontalPlayerStage(
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
     onApplyEqPreset: (String) -> Unit,
     onSetEqBand: (Int, Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onSetLyricsOffset: (Long) -> Unit,
 ) {
     val track = ui.currentTrack
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
@@ -498,7 +510,7 @@ private fun HorizontalPlayerStage(
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (ui.hzTab) {
-                    HzPanelTab.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle)
+                    HzPanelTab.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle, onSetLyricsOffset)
                     HzPanelTab.CONTROLS -> {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -531,7 +543,7 @@ private fun HorizontalPlayerStage(
                             }
                         }
                     }
-                    HzPanelTab.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike)
+                    HzPanelTab.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike, onMoveQueueItem, onRemoveQueueItem, onClearQueue)
                     HzPanelTab.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
                 }
             }
@@ -570,6 +582,10 @@ private fun VerticalPlayerStage(
     onPlayQueue: (List<VesperTrack>, Int) -> Unit,
     onApplyEqPreset: (String) -> Unit,
     onSetEqBand: (Int, Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onSetLyricsOffset: (Long) -> Unit,
 ) {
     val track = ui.currentTrack
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
