@@ -96,7 +96,7 @@ class JioSaavnClient {
             track = track,
             url = url,
             bitrateKbps = bitrate,
-            requestHeaders = REQUEST_HEADERS,
+            requestHeaders = HEADERS,
         )
     }
 
