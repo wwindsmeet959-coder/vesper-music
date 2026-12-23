@@ -67,6 +67,30 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.VESPER_KEYSTORE_BASE64 }}
         run: printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/vesper-release.keystore"
 
+      - name: Validate keystore credentials without printing them
+        shell: bash
+        env:
+          KEYSTORE: ${{ runner.temp }}/vesper-release.keystore
+          STORE_PASSWORD: ${{ secrets.VESPER_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VESPER_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VESPER_KEY_PASSWORD }}
+        run: |
+          if ! keytool -list -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
+            echo "Keystore validation failed. Check VESPER_KEYSTORE_PASSWORD and the uploaded keystore file."
+            exit 1
+          fi
+          if ! keytool -list -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "VESPER_KEY_ALIAS does not match an entry in the keystore."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing-check"
+          printf 'Vesper signing validation\n' > "$RUNNER_TEMP/signing-check/check.txt"
+          jar --create --file "$RUNNER_TEMP/signing-check/unsigned.jar" -C "$RUNNER_TEMP/signing-check" check.txt
+          if ! jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -signedjar "$RUNNER_TEMP/signing-check/signed.jar" "$RUNNER_TEMP/signing-check/unsigned.jar" "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "VESPER_KEY_PASSWORD could not unlock the selected signing key."
+            exit 1
+          fi
+
       - name: Build signed release APK
         env:
           VESPER_STORE_FILE: ${{ runner.temp }}/vesper-release.keystore

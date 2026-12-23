@@ -24,6 +24,7 @@ android {
             val storePath = providers.environmentVariable("VESPER_STORE_FILE").orNull
             if (storePath != null) {
                 storeFile = file(storePath)
+                storeType = "PKCS12"
                 storePassword = providers.environmentVariable("VESPER_STORE_PASSWORD").orNull
                 keyAlias = providers.environmentVariable("VESPER_KEY_ALIAS").orNull
                 keyPassword = providers.environmentVariable("VESPER_KEY_PASSWORD").orNull
