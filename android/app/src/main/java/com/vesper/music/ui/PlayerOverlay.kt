@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -115,6 +116,8 @@ fun PlayerOverlay(
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showAddPlDialog by remember { mutableStateOf(false) }
+    var artworkPalette by remember(ui.currentTrack?.id) { mutableStateOf<List<Color>?>(null) }
+    val playerPalette = artworkPalette ?: VesperColors.paletteFor(ui.currentTrack?.id).let { listOf(it.first, it.second, it.third) }
 
     AnimatedVisibility(
         visible = ui.playerOpen,
@@ -122,7 +125,13 @@ fun PlayerOverlay(
         exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(260)) + fadeOut(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AuroraBackdrop(ui.currentTrack?.id)
+            AuroraBackdrop(ui.currentTrack?.id, playerPalette)
+            VesperArtwork(
+                url = ui.currentTrack?.imageUrl,
+                fallbackTitle = ui.currentTrack?.title ?: "Vesper",
+                modifier = Modifier.size(1.dp).alpha(0f),
+                onPalette = { artworkPalette = it },
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -181,6 +190,7 @@ fun PlayerOverlay(
                 if (isLandscape) {
                     HorizontalPlayerStage(
                         ui = ui,
+                        artworkPalette = playerPalette,
                         onTogglePlay = onTogglePlay,
                         onNext = onNext,
                         onPrev = onPrev,
@@ -201,6 +211,7 @@ fun PlayerOverlay(
                 } else {
                     VerticalPlayerStage(
                         ui = ui,
+                        artworkPalette = playerPalette,
                         onTogglePlay = onTogglePlay,
                         onNext = onNext,
                         onPrev = onPrev,
@@ -282,6 +293,7 @@ private fun HeaderBtn(glyph: String, onClick: () -> Unit) {
 @Composable
 private fun HorizontalPlayerStage(
     ui: VesperUiState,
+    artworkPalette: List<Color>,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
@@ -338,7 +350,7 @@ private fun HorizontalPlayerStage(
                     Canvas(modifier = Modifier.fillMaxSize(0.92f).graphicsLayer { rotationZ = spin * 0.5f }) {
                         drawCircle(
                             brush = Brush.sweepGradient(
-                                listOf(Color(0xFF8B5CF6).copy(alpha = 0.35f), Color(0xFF38BDF8).copy(alpha = 0.3f), Color(0xFFF472B6).copy(alpha = 0.35f), Color(0xFF8B5CF6).copy(alpha = 0.35f)),
+                                listOf(artworkPalette[0].copy(alpha = 0.42f), artworkPalette[1].copy(alpha = 0.34f), artworkPalette[2].copy(alpha = 0.4f), artworkPalette[0].copy(alpha = 0.42f)),
                             ),
                         )
                     }
@@ -531,6 +543,7 @@ private fun HorizontalPlayerStage(
 @Composable
 private fun VerticalPlayerStage(
     ui: VesperUiState,
+    artworkPalette: List<Color>,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
@@ -563,12 +576,13 @@ private fun VerticalPlayerStage(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         // Artwork Carousel OR Highly Frosted Roughed Glass Drawer (Lyrics / Queue / EQ)
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
+            val artworkSize = minOf(maxWidth * 0.88f, maxHeight * 0.46f)
             if (ui.vtDrawer != VtDrawerMode.NONE) {
                 Column(
                     modifier = Modifier
@@ -609,8 +623,7 @@ private fun VerticalPlayerStage(
                 // Ghost cards for carousel depth
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .aspectRatio(1f)
+                        .size(artworkSize * 0.82f)
                         .graphicsLayer {
                             translationX = -70f
                             rotationZ = -5f
@@ -623,8 +636,7 @@ private fun VerticalPlayerStage(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .aspectRatio(1f)
+                        .size(artworkSize * 0.82f)
                         .graphicsLayer {
                             translationX = 70f
                             rotationZ = 5f
@@ -639,8 +651,7 @@ private fun VerticalPlayerStage(
                 // Active swipeable artwork card
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .aspectRatio(1f)
+                        .size(artworkSize)
                         .graphicsLayer {
                             translationX = animDragX
                             rotationZ = animDragX * 0.04f
@@ -648,6 +659,7 @@ private fun VerticalPlayerStage(
                             scaleY = cardScale
                         }
                         .liquidGlass(cornerRadius = 32.dp, alphaBoost = 1.1f, elevation = 24.dp)
+                        .border(1.dp, Brush.sweepGradient(artworkPalette.map { it.copy(alpha = 0.62f) }), RoundedCornerShape(32.dp))
                         .pointerInput(ui.queue, ui.queueIndex) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {

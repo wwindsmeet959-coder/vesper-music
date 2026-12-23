@@ -1,18 +1,19 @@
 package com.vesper.music.player
 
 import android.app.Application
+import android.content.ComponentName
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.support.v4.media.MediaMetadataCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import android.support.v4.media.session.MediaSessionCompat
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.vesper.music.data.ArtistStat
 import com.vesper.music.data.HomeFeed
 import com.vesper.music.data.LyricsResult
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.guava.await
 import java.time.LocalDate
 import kotlin.random.Random
 
@@ -82,18 +84,9 @@ data class VesperUiState(
 class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MusicRepository()
     private val store = VesperStore(app)
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(app).build()
-    private val mediaSession = MediaSessionCompat(app, "Vesper").apply {
-        setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS)
-        setCallback(object : MediaSessionCompat.Callback() {
-            override fun onPlay() { if (!exoPlayer.isPlaying) exoPlayer.play() }
-            override fun onPause() { if (exoPlayer.isPlaying) exoPlayer.pause() }
-            override fun onSkipToNext() = nextTrack()
-            override fun onSkipToPrevious() = prevTrack()
-            override fun onSeekTo(pos: Long) = seekToSeconds(pos / 1000f)
-        })
-        isActive = true
-    }
+    private val exoPlayer: ExoPlayer = VesperPlaybackService.obtainPlayer(app)
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+    private var mediaController: MediaController? = null
     private var equalizer: Equalizer? = null
 
     private val _ui = MutableStateFlow(VesperUiState(persisted = store.load()))
@@ -104,15 +97,20 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var sleepJob: Job? = null
     private var toastJob: Job? = null
     private var statAccumulator = 0L
-    private var lastMediaNotificationSecond = -1L
 
     init {
-        VesperMediaSession.current = mediaSession
         updateStreak()
+        viewModelScope.launch {
+            runCatching {
+                val token = SessionToken(app, ComponentName(app, VesperPlaybackService::class.java))
+                val future = MediaController.Builder(app, token).buildAsync()
+                controllerFuture = future
+                mediaController = future.await()
+            }
+        }
         exoPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _ui.update { it.copy(isPlaying = isPlaying) }
-                syncMediaSession()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -139,11 +137,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val second = pos / 1_000L
-                if (st.currentTrack != null && second != lastMediaNotificationSecond) {
-                    lastMediaNotificationSecond = second
-                    syncMediaSession(st.copy(positionMs = pos, durationMs = dur, activeLyricIndex = lyricIdx))
-                }
+                if (lyricIdx != st.activeLyricIndex) syncMediaMetadata()
                 if (st.isPlaying) {
                     statAccumulator += 300L
                     if (statAccumulator >= 4_000L) {
@@ -267,14 +261,29 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (url, badge) = resolved
-            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+            exoPlayer.setMediaItem(
+                MediaItem.Builder()
+                    .setMediaId(track.id)
+                    .setUri(url)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(track.title)
+                            .setArtist(track.artist)
+                            .setAlbumTitle(track.album)
+                            .setArtworkUri(track.imageUrl?.let(Uri::parse))
+                            .setSubtitle(track.source.name)
+                            .setIsPlayable(true)
+                            .build(),
+                    )
+                    .build(),
+            )
             exoPlayer.prepare()
             exoPlayer.playbackParameters = PlaybackParameters(st.speed)
             exoPlayer.volume = st.volume
             exoPlayer.play()
             applyEqualizer()
             _ui.update { it.copy(currentBadge = badge, isPlaying = true) }
-            syncMediaSession()
+            syncMediaMetadata()
             recordPlay(track)
             fetchLyrics(track)
         }
@@ -291,7 +300,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 } else cur.hzTab
                 cur.copy(lyrics = result, lyricsLoading = false, hzTab = nextHzTab)
             }
-            syncMediaSession()
+            syncMediaMetadata()
         }
     }
 
@@ -342,33 +351,19 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
     }
 
-    private fun syncMediaSession(state: VesperUiState = _ui.value) {
-        val track = state.currentTrack ?: return
-        if (!mediaSession.isActive) mediaSession.isActive = true
-        val previousId = mediaSession.controller.metadata?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID)
-        if (previousId != track.id) {
-            mediaSession.setMetadata(
-                MediaMetadataCompat.Builder()
-                    .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, track.id)
-                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, track.title)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, track.artist)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, track.album.orEmpty())
-                    .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, state.durationMs)
-                    .build(),
-            )
-        }
-        val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
-            PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO
-        mediaSession.setPlaybackState(
-            PlaybackStateCompat.Builder()
-                .setActions(actions)
-                .setState(if (state.isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED, state.positionMs, if (state.isPlaying) state.speed else 0f)
-                .setBufferedPosition(state.positionMs)
-                .build(),
-        )
-        val lyric = state.lyrics.lines.getOrNull(state.activeLyricIndex)?.text
-        VesperMediaNotification.publish(getApplication(), mediaSession, track, state.isPlaying, state.positionMs, state.durationMs, lyric)
+    private fun syncMediaMetadata() {
+        val track = _ui.value.currentTrack ?: return
+        val index = exoPlayer.currentMediaItemIndex
+        val item = exoPlayer.currentMediaItem ?: return
+        val lyric = _ui.value.lyrics.lines.getOrNull(_ui.value.activeLyricIndex)?.text
+        val metadata = item.mediaMetadata.buildUpon()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+            .setSubtitle(lyric ?: track.source.name)
+            .setArtworkUri(track.imageUrl?.let(Uri::parse))
+            .build()
+        exoPlayer.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
     }
 
     fun seekToFraction(fraction: Float) {
@@ -611,11 +606,9 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        VesperMediaNotification.cancel(getApplication())
-        VesperMediaSession.current = null
-        mediaSession.release()
+        mediaController?.release()
+        controllerFuture?.cancel(false)
         equalizer?.release()
-        exoPlayer.release()
         super.onCleared()
     }
 }

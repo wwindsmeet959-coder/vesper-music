@@ -216,8 +216,11 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
 }
 
 @Composable
-fun AuroraBackdrop(trackId: String?, modifier: Modifier = Modifier) {
-    val (p1, p2, p3) = VesperColors.paletteFor(trackId)
+fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifier: Modifier = Modifier) {
+    val fallback = VesperColors.paletteFor(trackId)
+    val p1 = artworkPalette?.getOrNull(0) ?: fallback.first
+    val p2 = artworkPalette?.getOrNull(1) ?: fallback.second
+    val p3 = artworkPalette?.getOrNull(2) ?: fallback.third
     val c1 by animateColorAsState(p1, tween(1200), label = "c1")
     val c2 by animateColorAsState(p2, tween(1200), label = "c2")
     val c3 by animateColorAsState(p3, tween(1200), label = "c3")

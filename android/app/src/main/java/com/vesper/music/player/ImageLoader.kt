@@ -2,6 +2,7 @@ package com.vesper.music.player
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color as NativeColor
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +55,39 @@ object VesperImageCache {
             }
         }.getOrNull()
     }
+
+    fun palette(bitmap: Bitmap): List<Color> {
+        val bins = IntArray(12)
+        val satTotals = FloatArray(12)
+        val valueTotals = FloatArray(12)
+        val xStep = (bitmap.width / 32).coerceAtLeast(1)
+        val yStep = (bitmap.height / 32).coerceAtLeast(1)
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                val hsv = FloatArray(3)
+                NativeColor.colorToHSV(pixel, hsv)
+                if (NativeColor.alpha(pixel) > 160 && hsv[1] > 0.22f && hsv[2] in 0.14f..0.92f) {
+                    val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+                    bins[bucket]++
+                    satTotals[bucket] += hsv[1]
+                    valueTotals[bucket] += hsv[2]
+                }
+                x += xStep
+            }
+            y += yStep
+        }
+        val dominant = bins.indices.maxByOrNull { bins[it] } ?: 0
+        val saturation = if (bins[dominant] == 0) 0.56f else (satTotals[dominant] / bins[dominant]).coerceIn(0.42f, 0.82f)
+        val value = if (bins[dominant] == 0) 0.70f else (valueTotals[dominant] / bins[dominant]).coerceIn(0.52f, 0.78f)
+        val hue = dominant * 30f
+        return listOf(hue, (hue + 38f) % 360f, (hue + 322f) % 360f).mapIndexed { index, nextHue ->
+            val hsv = floatArrayOf(nextHue, (saturation - index * 0.08f).coerceAtLeast(0.35f), (value - index * 0.06f).coerceAtLeast(0.42f))
+            Color(NativeColor.HSVToColor(hsv))
+        }
+    }
 }
 
 @Composable
@@ -62,6 +96,7 @@ fun VesperArtwork(
     fallbackTitle: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    onPalette: ((List<Color>) -> Unit)? = null,
 ) {
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
 
@@ -70,7 +105,9 @@ fun VesperArtwork(
             bitmap = null
             return@LaunchedEffect
         }
-        bitmap = VesperImageCache.load(url)?.asImageBitmap()
+        val loaded = VesperImageCache.load(url)
+        bitmap = loaded?.asImageBitmap()
+        if (loaded != null) onPalette?.invoke(VesperImageCache.palette(loaded))
     }
 
     Box(

@@ -1,0 +1,228 @@
+package com.vesper.music.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import com.vesper.music.data.MusicRepository
+import com.vesper.music.data.TrackSource
+import com.vesper.music.data.VesperStore
+import com.vesper.music.data.VesperTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+@UnstableApi
+class VesperPlaybackService : MediaLibraryService() {
+    private lateinit var session: MediaLibrarySession
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store by lazy { VesperStore(this) }
+    private val repository by lazy { MusicRepository() }
+
+    override fun onCreate() {
+        super.onCreate()
+        val player = obtainPlayer(this)
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
+
+    override fun onDestroy() {
+        if (::session.isInitialized) session.release()
+        ioScope.cancel()
+        synchronized(PLAYER_LOCK) {
+            sharedPlayer?.release()
+            sharedPlayer = null
+        }
+        super.onDestroy()
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            LibraryResult.ofItem(folder(ROOT_ID, "Vesper"), params),
+        )
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            val state = store.load()
+            val items = when (parentId) {
+                ROOT_ID -> listOf(
+                    folder(RECENT_ID, "Recently Played"),
+                    folder(LIKED_ID, "Liked Songs"),
+                    folder(OFFLINE_ID, "Offline Vault"),
+                ) + state.playlists.map { folder(it.id, it.title) }
+                RECENT_ID -> state.recent.map(::mediaItem)
+                LIKED_ID -> state.likes.map(::mediaItem)
+                OFFLINE_ID -> state.offlineTracks.map(::mediaItem)
+                else -> state.playlists.firstOrNull { it.id == parentId }?.tracks?.map(::mediaItem).orEmpty()
+            }
+            val from = (page * pageSize).coerceIn(0, items.size)
+            val to = (from + pageSize).coerceAtMost(items.size)
+            return Futures.immediateFuture(LibraryResult.ofItemList(items.subList(from, to), params))
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val state = store.load()
+            val track = (state.recent + state.likes + state.offlineTracks + state.playlists.flatMap { it.tracks })
+                .firstOrNull { it.id == mediaId }
+            return Futures.immediateFuture(
+                track?.let { LibraryResult.ofItem(mediaItem(it), null) }
+                    ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE),
+            )
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            val state = store.load()
+            val matches = (state.recent + state.likes + state.offlineTracks + state.playlists.flatMap { it.tracks })
+                .distinctBy { it.id }
+                .filter { it.title.contains(query, true) || it.artist.contains(query, true) }
+            val from = (page * pageSize).coerceIn(0, matches.size)
+            return Futures.immediateFuture(LibraryResult.ofItemList(matches.drop(from).take(pageSize).map(::mediaItem), params))
+        }
+
+        override fun onAddMediaItems(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> {
+            val future = SettableFuture.create<List<MediaItem>>()
+            ioScope.launch {
+                try {
+                    val saved = store.load()
+                    val knownTracks = (saved.recent + saved.likes + saved.offlineTracks + saved.playlists.flatMap { it.tracks }).associateBy { it.id }
+                    val resolved = mediaItems.map { item ->
+                        if (item.localConfiguration?.uri != null) return@map item
+                        val track = knownTracks[item.mediaId] ?: item.mediaMetadata.extras?.toTrack() ?: return@map item
+                        val uri = if (track.source == TrackSource.OFFLINE && !track.localUri.isNullOrBlank()) {
+                            Uri.parse(track.localUri)
+                        } else {
+                            repository.resolveStreamUrl(track, saved.quality)?.first?.let(Uri::parse)
+                        }
+                        if (uri == null) item else item.buildUpon().setUri(uri).build()
+                    }
+                    future.set(resolved)
+                } catch (error: Exception) {
+                    future.setException(error)
+                }
+            }
+            return future
+        }
+    }
+
+    private fun folder(id: String, title: String): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setIsBrowsable(true)
+                .setIsPlayable(false)
+                .build(),
+        )
+        .build()
+
+    private fun mediaItem(track: VesperTrack): MediaItem {
+        val extras = Bundle().apply {
+            putString(KEY_ID, track.id)
+            putString(KEY_TITLE, track.title)
+            putString(KEY_ARTIST, track.artist)
+            putString(KEY_ALBUM, track.album)
+            putInt(KEY_DURATION, track.durationSec ?: 0)
+            putString(KEY_IMAGE, track.imageUrl)
+            putBoolean(KEY_320, track.supports320)
+            putString(KEY_SOURCE, track.source.name)
+            putString(KEY_LOCAL_URI, track.localUri)
+            putString(KEY_STREAM_URL, track.streamUrl)
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+            .setArtworkUri(track.imageUrl?.let(Uri::parse))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(extras)
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(track.id)
+            .setMediaMetadata(metadata)
+            .apply { if (track.source == TrackSource.OFFLINE) track.localUri?.let { setUri(it) } }
+            .build()
+    }
+
+    private fun Bundle.toTrack(): VesperTrack = VesperTrack(
+        id = getString(KEY_ID).orEmpty(),
+        title = getString(KEY_TITLE).orEmpty(),
+        artist = getString(KEY_ARTIST).orEmpty(),
+        album = getString(KEY_ALBUM).orEmpty(),
+        durationSec = getInt(KEY_DURATION).takeIf { it > 0 },
+        imageUrl = getString(KEY_IMAGE),
+        supports320 = getBoolean(KEY_320),
+        source = runCatching { TrackSource.valueOf(getString(KEY_SOURCE).orEmpty()) }.getOrDefault(TrackSource.JIOSAAVN),
+        localUri = getString(KEY_LOCAL_URI),
+        streamUrl = getString(KEY_STREAM_URL),
+    )
+
+    companion object {
+        private const val ROOT_ID = "vesper-root"
+        private const val RECENT_ID = "vesper-recent"
+        private const val LIKED_ID = "vesper-liked"
+        private const val OFFLINE_ID = "vesper-offline"
+        private const val KEY_ID = "id"
+        private const val KEY_TITLE = "title"
+        private const val KEY_ARTIST = "artist"
+        private const val KEY_ALBUM = "album"
+        private const val KEY_DURATION = "duration"
+        private const val KEY_IMAGE = "image"
+        private const val KEY_320 = "supports320"
+        private const val KEY_SOURCE = "source"
+        private const val KEY_LOCAL_URI = "localUri"
+        private const val KEY_STREAM_URL = "streamUrl"
+        private val PLAYER_LOCK = Any()
+        @Volatile private var sharedPlayer: ExoPlayer? = null
+
+        fun obtainPlayer(context: Context): ExoPlayer = synchronized(PLAYER_LOCK) {
+            sharedPlayer ?: ExoPlayer.Builder(context.applicationContext)
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                    true,
+                )
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+                .also { sharedPlayer = it }
+        }
+    }
+}
