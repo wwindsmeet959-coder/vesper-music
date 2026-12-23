@@ -14,13 +14,27 @@ android {
         applicationId = "com.vesper.music"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        versionName = "1.1.$buildNumber"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = providers.environmentVariable("VESPER_STORE_FILE").orNull
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = providers.environmentVariable("VESPER_STORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("VESPER_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("VESPER_KEY_PASSWORD").orNull
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -34,6 +48,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -1,19 +1,49 @@
 package com.vesper.music.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.URL
+import java.io.File
+import java.security.MessageDigest
 import java.net.URLEncoder
+import java.net.URL
 
 /** LRCLIB synced lyrics client with exact lookup + search fallback. */
-class LyricsClient {
+class LyricsClient(private val context: Context? = null) {
     private val lineRe = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]""")
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    suspend fun fetchLyrics(track: VesperTrack): LyricsResult = withContext(Dispatchers.IO) {
+    suspend fun fetchLyrics(track: VesperTrack): LyricsResult {
+        val cacheFile = context?.cacheDir?.let { File(it, "lyrics/${track.id.cacheKey()}.json") }
+        val cached = cacheFile?.takeIf { it.isFile }?.let { file -> withContext(Dispatchers.IO) {
+            runCatching {
+                val obj = JSONObject(file.readText())
+                val lines = obj.optJSONArray("lines")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { LyricLine(it.optDouble("time").toFloat(), it.optString("text")) } }
+                }.orEmpty()
+                LyricsResult(obj.optBoolean("found"), obj.optBoolean("synced"), lines, obj.optString("plain").takeIf { it.isNotBlank() })
+            }.getOrNull()
+        } }
+        if (cached != null) return cached
+        return fetchRemote(track).also { result ->
+            if (cacheFile != null && result.found) withContext(Dispatchers.IO) {
+                runCatching {
+                    cacheFile.parentFile?.mkdirs()
+                    cacheFile.writeText(JSONObject().apply {
+                        put("found", result.found)
+                        put("synced", result.synced)
+                        put("plain", result.plain ?: "")
+                        put("lines", JSONArray().apply { result.lines.forEach { line -> put(JSONObject().put("time", line.timeSec).put("text", line.text)) } })
+                    }.toString())
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchRemote(track: VesperTrack): LyricsResult = withContext(Dispatchers.IO) {
         if (track.source == TrackSource.OFFLINE) return@withContext LyricsResult()
         val cleanTitle = track.title.replace(Regex("""\([^)]*\)|\[[^\]]*]"""), "").trim().ifBlank { track.title }
         val primaryArtist = track.artist.split(Regex(""",|&|\bfeat\.?\b|\bft\.?\b""", RegexOption.IGNORE_CASE))
@@ -71,6 +101,9 @@ class LyricsClient {
 
         LyricsResult()
     }
+
+    private fun String.cacheKey(): String = MessageDigest.getInstance("SHA-256")
+        .digest(toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun parseLrc(lrc: String): List<LyricLine> {
         val out = mutableListOf<LyricLine>()

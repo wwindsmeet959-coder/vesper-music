@@ -28,6 +28,7 @@ data class VesperPersistedState(
     val lastQueueIndex: Int = -1,
     val lastPositionMs: Long = 0L,
     val lyricsOffsetMs: Long = 0L,
+    val autoUpdateDelayMinutes: Int = 0,
 )
 
 /** Local JSON persistence backed by SharedPreferences. */
@@ -102,6 +103,7 @@ class VesperStore(context: Context) {
                 lastQueueIndex = o.optInt("lastQueueIndex", -1),
                 lastPositionMs = o.optLong("lastPositionMs", 0L).coerceAtLeast(0L),
                 lyricsOffsetMs = o.optLong("lyricsOffsetMs", 0L).coerceIn(-10_000L, 10_000L),
+                autoUpdateDelayMinutes = o.optInt("autoUpdateDelayMinutes", 0).coerceIn(0, 30),
             )
         }.getOrDefault(VesperPersistedState())
     }
@@ -123,6 +125,7 @@ class VesperStore(context: Context) {
             put("lastQueueIndex", state.lastQueueIndex)
             put("lastPositionMs", state.lastPositionMs)
             put("lyricsOffsetMs", state.lyricsOffsetMs)
+            put("autoUpdateDelayMinutes", state.autoUpdateDelayMinutes)
             put("recent", state.recent.take(24).toJsonArray())
             put("likes", state.likes.toJsonArray())
             put("offlineTracks", state.offlineTracks.toJsonArray())
@@ -156,6 +159,39 @@ class VesperStore(context: Context) {
             })
         }
         prefs.edit().putString("state", o.toString()).apply()
+    }
+
+    fun exportPlaylists(state: VesperPersistedState): String = JSONObject().apply {
+        put("format", "vesper-playlists-v1")
+        put("playlists", JSONArray().apply {
+            state.playlists.forEach { playlist ->
+                put(JSONObject().put("id", playlist.id).put("title", playlist.title).put("tracks", playlist.tracks.toJsonArray()))
+            }
+        })
+    }.toString(2)
+
+    fun importPlaylists(json: String): List<VesperPlaylist> {
+        val root = JSONObject(json)
+        require(root.optString("format") == "vesper-playlists-v1") { "Unsupported playlist file" }
+        val items = root.optJSONArray("playlists") ?: JSONArray()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val title = item.optString("title").trim()
+                if (title.isBlank()) continue
+                val tracks = item.optJSONArray("tracks").toTrackList()
+                add(VesperPlaylist(
+                    id = "import-${System.currentTimeMillis()}-$i",
+                    title = title,
+                    subtitle = "${tracks.size} tracks",
+                    mood = "CUSTOM",
+                    colorStart = 0xFF1E3A8A,
+                    colorEnd = 0xFF4C1D95,
+                    tracks = tracks,
+                    isCustom = true,
+                ))
+            }
+        }
     }
 
     private fun VesperTrack.toJson(): JSONObject = JSONObject().apply {

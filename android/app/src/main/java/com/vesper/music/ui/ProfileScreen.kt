@@ -57,6 +57,8 @@ fun ProfileScreen(
     onNotificationLyrics: (Boolean) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
     onClearHistory: () -> Unit,
+    onUpdateDelay: (Int) -> Unit,
+    onCheckUpdates: () -> Unit,
 ) {
     var showEditName by remember { mutableStateOf(false) }
     var draftName by remember(ui.persisted.userName) { mutableStateOf(ui.persisted.userName) }
@@ -292,6 +294,21 @@ fun ProfileScreen(
                 PreferenceRow("Listening history", "Personalize your recents and insights", ui.persisted.historyEnabled, onHistoryEnabled)
                 PreferenceRow("Lyrics in media controls", "Show the current line on supported controls", ui.persisted.showLyricsInNotification, onNotificationLyrics)
                 PreferenceRow("Reduce motion", "Use calmer artwork and screen transitions", ui.persisted.reduceMotion, onReduceMotion)
+                Text("Automatic update download", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                Text("Downloads the signed APK after the timer. Android still asks before installing it.", color = VesperColors.TextFaint, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 30 to "30 min").forEach { (minutes, label) ->
+                        val active = ui.persisted.autoUpdateDelayMinutes == minutes
+                        Box(
+                            modifier = Modifier.clip(CircleShape)
+                                .background(if (active) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
+                                .border(1.dp, Color.White.copy(alpha = if (active) 0.4f else 0.12f), CircleShape)
+                                .clickable { onUpdateDelay(minutes) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) { Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+                TextButton(onClick = onCheckUpdates) { Text("Check for updates", color = VesperColors.Violet) }
                 TextButton(onClick = onClearHistory) { Text("Clear listening history", color = VesperColors.Violet) }
             }
         }

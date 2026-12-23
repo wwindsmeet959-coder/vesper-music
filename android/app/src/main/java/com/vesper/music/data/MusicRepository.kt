@@ -147,4 +147,19 @@ class MusicRepository(
             }
         }
     }
+
+    suspend fun findAudiusFallback(track: VesperTrack): VesperTrack? {
+        if (track.source != TrackSource.JIOSAAVN) return null
+        return runCatching {
+            val candidates = audius.searchTracks("${track.title} ${track.artist}", 8)
+            val titleWords = norm(track.title).split(' ').filter { it.length > 2 }.toSet()
+            candidates.maxByOrNull { candidate ->
+                val candidateWords = norm(candidate.title).split(' ').toSet()
+                (titleWords intersect candidateWords).size
+            }?.takeIf { candidate ->
+                val candidateWords = norm(candidate.title).split(' ').toSet()
+                titleWords.isNotEmpty() && (titleWords intersect candidateWords).size >= minOf(2, titleWords.size)
+            }
+        }.getOrNull()
+    }
 }

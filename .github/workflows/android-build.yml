@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: android
@@ -30,8 +32,56 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Check for release signing secrets
+        id: signing
+        shell: bash
+        env:
+          STORE: ${{ secrets.VESPER_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.VESPER_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VESPER_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VESPER_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$STORE" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Release APK skipped: add all four VESPER_* signing secrets to enable signed updates."
+          fi
+
+      - name: Decode release keystore
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VESPER_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/vesper-release.jks"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          VESPER_STORE_FILE: ${{ runner.temp }}/vesper-release.jks
+          VESPER_STORE_PASSWORD: ${{ secrets.VESPER_KEYSTORE_PASSWORD }}
+          VESPER_KEY_ALIAS: ${{ secrets.VESPER_KEY_ALIAS }}
+          VESPER_KEY_PASSWORD: ${{ secrets.VESPER_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: vesper-music-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload signed APK artifact
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vesper-music-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish Android update
+        if: steps.signing.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vesper-${{ github.run_number }}
+          name: Vesper 1.1.${{ github.run_number }}
+          generate_release_notes: true
+          files: android/app/build/outputs/apk/release/app-release.apk

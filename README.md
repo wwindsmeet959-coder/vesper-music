@@ -30,5 +30,17 @@ Built with **Kotlin + Jetpack Compose + Media3 ExoPlayer**.
   ./gradlew assembleDebug
   ```
 - GitHub Actions automatically builds `vesper-music-debug-apk` on every push (`.github/workflows/android-build.yml`).
+- GitHub Actions publishes a signed release APK on pushes to `main` after the release signing secrets are configured. Vesper checks the latest GitHub release at startup, shows its notes, and supports optional delayed auto-download. Android asks the listener to approve installation.
+
+### Signed Android updates
+
+Create one upload keystore and keep a secure backup. Do not commit it or send it in chat. In the repository's **Settings → Secrets and variables → Actions**, add these secrets:
+
+- `VESPER_KEYSTORE_BASE64`: base64-encoded keystore file
+- `VESPER_KEYSTORE_PASSWORD`
+- `VESPER_KEY_ALIAS`
+- `VESPER_KEY_PASSWORD`
+
+With all four secrets present, GitHub Actions builds and publishes a signed APK. The first install from the signed release must replace any debug-signed install; back up local data first. Later releases use the same keystore so Android can update the installed app.
 
 > Disclaimer: JioSaavn's website endpoint is unofficial and intended for personal/educational use. Audius tracks stream from the public Audius API.

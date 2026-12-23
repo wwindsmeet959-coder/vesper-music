@@ -35,6 +35,17 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".VesperMusicWidgetProvider"
+            android:exported="true"
+            android:label="Vesper player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vesper_music_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

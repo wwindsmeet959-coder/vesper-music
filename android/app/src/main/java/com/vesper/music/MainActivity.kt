@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,6 +60,7 @@ import com.vesper.music.ui.PlayerOverlay
 import com.vesper.music.ui.ProfileScreen
 import com.vesper.music.ui.SearchScreen
 import com.vesper.music.ui.SplashScreen
+import com.vesper.music.ui.VesperColors
 
 class MainActivity : ComponentActivity() {
     private val vm: VesperViewModel by viewModels()
@@ -67,6 +70,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             VesperApp(vm)
+        }
+        handleWidgetAction(intent.action)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetAction(intent.action)
+    }
+
+    private fun handleWidgetAction(action: String?) {
+        when (action) {
+            VesperMusicWidgetProvider.ACTION_OPEN -> vm.setPlayerOpen(true)
+            VesperMusicWidgetProvider.ACTION_TOGGLE -> vm.togglePlay()
+            VesperMusicWidgetProvider.ACTION_NEXT -> vm.nextTrack()
         }
     }
 }
@@ -100,6 +118,12 @@ private fun VesperApp(vm: VesperViewModel) {
     }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.importOfflineUris(uris)
+    }
+    val playlistImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(vm::importPlaylists)
+    }
+    val playlistExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let(vm::exportPlaylists)
     }
 
     val avatarLetter = ui.persisted.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
@@ -143,6 +167,8 @@ private fun VesperApp(vm: VesperViewModel) {
                 onCreatePlaylist = vm::createPlaylist,
                 onImportOffline = { audioPicker.launch(arrayOf("audio/*")) },
                 onRemoveOffline = vm::removeOfflineTrack,
+                onImportPlaylists = { playlistImporter.launch(arrayOf("application/json", "text/*")) },
+                onExportPlaylists = { playlistExporter.launch("vesper-playlists.json") },
             )
             NavTab.PROFILE -> ProfileScreen(
                 ui = ui,
@@ -154,6 +180,8 @@ private fun VesperApp(vm: VesperViewModel) {
                 onNotificationLyrics = vm::setNotificationLyrics,
                 onReduceMotion = vm::setReduceMotion,
                 onClearHistory = vm::clearListeningHistory,
+                onUpdateDelay = vm::setAutoUpdateDelay,
+                onCheckUpdates = { vm.checkForUpdate(force = true) },
             )
         }
 
@@ -233,6 +261,7 @@ private fun VesperApp(vm: VesperViewModel) {
             onRemoveQueueItem = vm::removeQueueItem,
             onClearQueue = vm::clearQueue,
             onSetLyricsOffset = vm::setLyricsOffsetMs,
+            onCycleAbLoop = vm::cycleAbLoop,
         )
 
         // Toast pill
@@ -263,6 +292,24 @@ private fun VesperApp(vm: VesperViewModel) {
             exit = fadeOut(),
         ) {
             SplashScreen(onFinished = vm::dismissSplash)
+        }
+
+        val update = ui.availableUpdate
+        if (ui.showUpdatePrompt && update != null) {
+            AlertDialog(
+                onDismissRequest = vm::dismissUpdatePrompt,
+                containerColor = Color(0xFF14162C),
+                title = { Text("Vesper update available", color = Color.White) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(update.versionName, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
+                        if (update.notes.isNotBlank()) Text(update.notes, color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Android will ask you to confirm installation after download.", color = VesperColors.TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                    }
+                },
+                confirmButton = { TextButton(onClick = vm::downloadAvailableUpdate) { Text("Download update", color = VesperColors.Violet) } },
+                dismissButton = { TextButton(onClick = vm::dismissUpdatePrompt) { Text("Later", color = VesperColors.TextDim) } },
+            )
         }
     }
 }

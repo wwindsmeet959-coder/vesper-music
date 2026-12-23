@@ -55,6 +55,8 @@ fun LibraryScreen(
     onCreatePlaylist: (String) -> Unit,
     onImportOffline: () -> Unit,
     onRemoveOffline: (String) -> Unit,
+    onImportPlaylists: () -> Unit,
+    onExportPlaylists: () -> Unit,
 ) {
     var selectedPlaylist by remember { mutableStateOf<VesperPlaylist?>(null) }
     var showNewDialog by remember { mutableStateOf(false) }
@@ -91,6 +93,20 @@ fun LibraryScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     Text("+ New", color = VesperColors.Bg, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Import JSON" to onImportPlaylists, "Export JSON" to onExportPlaylists).forEach { (label, action) ->
+                    Box(
+                        modifier = Modifier.clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                            .clickable(onClick = action)
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                    ) { Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }

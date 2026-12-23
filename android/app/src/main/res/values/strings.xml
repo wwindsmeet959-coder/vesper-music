@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Vesper</string>
+    <string name="widget_description">A compact Vesper playback widget with track details and next-track control.</string>
 </resources>

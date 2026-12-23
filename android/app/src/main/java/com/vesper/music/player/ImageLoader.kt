@@ -3,6 +3,7 @@ package com.vesper.music.player
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as NativeColor
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,10 +25,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.File
+import java.security.MessageDigest
 
 object VesperImageCache {
     private val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt() / 8
@@ -35,9 +39,13 @@ object VesperImageCache {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    suspend fun load(url: String): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun load(context: Context, url: String): Bitmap? = withContext(Dispatchers.IO) {
         cache.get(url)?.let { return@withContext it }
         runCatching {
+            val disk = File(context.cacheDir, "artwork/${url.sha256()}.img")
+            if (disk.isFile) {
+                BitmapFactory.decodeFile(disk.absolutePath)?.also { cache.put(url, it) }?.let { return@withContext it }
+            }
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6_000
                 readTimeout = 8_000
@@ -48,6 +56,12 @@ object VesperImageCache {
                     val bytes = conn.inputStream.use { it.readBytes() }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { bmp ->
                         cache.put(url, bmp)
+                        runCatching {
+                            disk.parentFile?.mkdirs()
+                            disk.writeBytes(bytes)
+                            val files = disk.parentFile?.listFiles().orEmpty().sortedBy { it.lastModified() }
+                            files.take((files.size - 160).coerceAtLeast(0)).forEach(File::delete)
+                        }
                     }
                 } else null
             } finally {
@@ -55,6 +69,9 @@ object VesperImageCache {
             }
         }.getOrNull()
     }
+
+    private fun String.sha256(): String = MessageDigest.getInstance("SHA-256")
+        .digest(toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun palette(bitmap: Bitmap): List<Color> {
         val bins = IntArray(12)
@@ -98,6 +115,7 @@ fun VesperArtwork(
     contentScale: ContentScale = ContentScale.Crop,
     onPalette: ((List<Color>) -> Unit)? = null,
 ) {
+    val context = LocalContext.current.applicationContext
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(url) {
@@ -105,7 +123,7 @@ fun VesperArtwork(
             bitmap = null
             return@LaunchedEffect
         }
-        val loaded = VesperImageCache.load(url)
+        val loaded = VesperImageCache.load(context, url)
         bitmap = loaded?.asImageBitmap()
         if (loaded != null) onPalette?.invoke(VesperImageCache.palette(loaded))
     }

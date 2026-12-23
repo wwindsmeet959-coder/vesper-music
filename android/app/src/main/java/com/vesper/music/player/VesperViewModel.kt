@@ -1,22 +1,26 @@
 package com.vesper.music.player
 
 import android.app.Application
+import android.app.DownloadManager
 import android.content.ComponentName
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.vesper.music.data.ArtistStat
 import com.vesper.music.data.HomeFeed
 import com.vesper.music.data.LyricsResult
+import com.vesper.music.data.LyricsClient
 import com.vesper.music.data.MusicRepository
 import com.vesper.music.data.TrackSource
 import com.vesper.music.data.VesperPersistedState
@@ -24,6 +28,10 @@ import com.vesper.music.data.VesperPlaylist
 import com.vesper.music.data.VesperPresets
 import com.vesper.music.data.VesperStore
 import com.vesper.music.data.VesperTrack
+import com.vesper.music.data.VesperUpdate
+import com.vesper.music.data.VesperUpdateClient
+import com.vesper.music.BuildConfig
+import com.vesper.music.VesperMusicWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +68,8 @@ data class VesperUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
+    val loopPointA: Long? = null,
+    val loopPointB: Long? = null,
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -80,11 +90,14 @@ data class VesperUiState(
     val eqPresetId: String = "flat",
     val eqGainsDb: List<Int> = listOf(0, 0, 0, 0, 0),
     val toast: String? = null,
+    val availableUpdate: VesperUpdate? = null,
+    val showUpdatePrompt: Boolean = false,
 )
 
 class VesperViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = MusicRepository()
+    private val repo = MusicRepository(lyrics = LyricsClient(app))
     private val store = VesperStore(app)
+    private val updateClient = VesperUpdateClient()
     private val exoPlayer: ExoPlayer = VesperPlaybackService.obtainPlayer(app)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -108,6 +121,8 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var toastJob: Job? = null
     private var statAccumulator = 0L
     private var lastQueueSaveMs = 0L
+    private var fallbackInProgress = false
+    private var lastWidgetTrackId: String? = null
 
     init {
         updateStreak()
@@ -130,6 +145,29 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(isBuffering = buffering, durationMs = if (dur > 0) dur else it.durationMs) }
                 if (playbackState == Player.STATE_ENDED) onTrackEnded()
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val failed = _ui.value.currentTrack ?: return
+                if (failed.source != TrackSource.JIOSAAVN || fallbackInProgress) {
+                    showToast("Couldn't play this track. Try another song or source.")
+                    return
+                }
+                fallbackInProgress = true
+                viewModelScope.launch {
+                    val alternative = repo.findAudiusFallback(failed)
+                    fallbackInProgress = false
+                    if (alternative == null || _ui.value.currentTrack?.id != failed.id) {
+                        showToast("Couldn't play this track. Try another song.")
+                        return@launch
+                    }
+                    val queue = _ui.value.queue.toMutableList()
+                    val index = _ui.value.queueIndex
+                    if (index in queue.indices) queue[index] = alternative
+                    _ui.update { it.copy(queue = queue, currentTrack = alternative) }
+                    showToast("Trying the Audius version")
+                    startTrack(alternative, direction = 0)
+                }
+            }
         })
 
         // Ticker for smooth seekbar, synced lyrics, and listening minutes
@@ -138,6 +176,9 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val dur = exoPlayer.duration.takeIf { it > 0 } ?: _ui.value.durationMs
                 val st = _ui.value
+                if (st.loopPointB != null && pos >= st.loopPointB) {
+                    exoPlayer.seekTo(st.loopPointA ?: 0L)
+                }
                 val lyricIdx = findActiveLyricIndex(st.lyrics, pos / 1000f + st.lyricsOffsetMs / 1000f)
                 if (pos != st.positionMs || lyricIdx != st.activeLyricIndex || dur != st.durationMs) {
                     _ui.update {
@@ -167,6 +208,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
         loadHomeFeed()
         restorePlaybackPosition()
+        checkForUpdate()
     }
 
     private fun updateStreak() {
@@ -201,7 +243,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissSplash() = _ui.update { it.copy(showSplash = false) }
+    fun dismissSplash() = _ui.update { it.copy(showSplash = false, showUpdatePrompt = it.availableUpdate != null) }
     fun replaySplash() = _ui.update { it.copy(showSplash = true) }
     fun setTab(tab: NavTab) = _ui.update { it.copy(activeTab = tab) }
     fun setLibOfflineTab(offline: Boolean) = _ui.update { it.copy(libOfflineTab = offline) }
@@ -226,6 +268,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         val updated = st.persisted.copy(lastQueue = st.queue, lastQueueIndex = st.queueIndex, lastPositionMs = position)
         store.save(updated)
         _ui.update { it.copy(persisted = updated) }
+        if (lastWidgetTrackId != st.currentTrack.id) {
+            lastWidgetTrackId = st.currentTrack.id
+            VesperMusicWidgetProvider.refresh(getApplication())
+        }
     }
 
     private fun restorePlaybackPosition() {
@@ -247,6 +293,70 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     fun setHistoryEnabled(enabled: Boolean) = updatePreferences { copy(historyEnabled = enabled) }
     fun setNotificationLyrics(enabled: Boolean) = updatePreferences { copy(showLyricsInNotification = enabled) }
     fun setReduceMotion(enabled: Boolean) = updatePreferences { copy(reduceMotion = enabled) }
+    fun setAutoUpdateDelay(minutes: Int) {
+        val updated = _ui.value.persisted.copy(autoUpdateDelayMinutes = minutes.coerceIn(0, 30))
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        updateJob?.cancel()
+        if (updated.autoUpdateDelayMinutes > 0) {
+            _ui.value.availableUpdate?.let { release ->
+                updateJob = viewModelScope.launch {
+                    delay(updated.autoUpdateDelayMinutes * 60_000L)
+                    downloadUpdate(release)
+                }
+            }
+        }
+        showToast(if (updated.autoUpdateDelayMinutes == 0) "Automatic update downloads off" else "Updates download after ${updated.autoUpdateDelayMinutes} minutes")
+    }
+
+    private var updateJob: Job? = null
+    private var updateCheckStarted = false
+    fun checkForUpdate(force: Boolean = false) {
+        if (updateCheckStarted && !force) return
+        updateCheckStarted = true
+        viewModelScope.launch {
+            val latest = updateClient.latest()
+            if (latest == null) {
+                if (force) showToast("Couldn't check GitHub for updates")
+                return@launch
+            }
+            if (latest.versionCode <= BuildConfig.VERSION_CODE) {
+                if (force) showToast("Vesper is up to date")
+                return@launch
+            }
+            _ui.update { it.copy(availableUpdate = latest, showUpdatePrompt = !it.showSplash) }
+            val delayMinutes = _ui.value.persisted.autoUpdateDelayMinutes
+            if (delayMinutes > 0) {
+                updateJob?.cancel()
+                updateJob = viewModelScope.launch {
+                    delay(delayMinutes * 60_000L)
+                    downloadUpdate(latest)
+                }
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() = _ui.update { it.copy(showUpdatePrompt = false) }
+
+    fun downloadAvailableUpdate() {
+        updateJob?.cancel()
+        _ui.value.availableUpdate?.let(::downloadUpdate)
+        dismissUpdatePrompt()
+    }
+
+    private fun downloadUpdate(update: VesperUpdate) {
+        runCatching {
+            val request = DownloadManager.Request(Uri.parse(update.apkUrl))
+                .setTitle(update.versionName)
+                .setDescription("Vesper update APK. Tap the download notification to install.")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vesper-${update.versionCode}.apk")
+            val manager = getApplication<Application>().getSystemService(DownloadManager::class.java)
+            manager.enqueue(request)
+            showToast("Downloading ${update.versionName}; Android will ask before installing")
+        }.onFailure { showToast("Couldn't start update download") }
+    }
     private fun updatePreferences(change: VesperPersistedState.() -> VesperPersistedState) {
         val updated = _ui.value.persisted.change()
         store.save(updated)
@@ -307,6 +417,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         startTrack(track, direction = 0)
+        persistQueue(0L)
     }
 
     private fun startTrack(track: VesperTrack, direction: Int) {
@@ -446,6 +557,30 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekToSeconds(sec: Float) {
         exoPlayer.seekTo((sec * 1000f).toLong().coerceAtLeast(0L))
+    }
+
+    fun cycleAbLoop() {
+        val st = _ui.value
+        when {
+            st.loopPointA == null -> {
+                _ui.update { it.copy(loopPointA = exoPlayer.currentPosition.coerceAtLeast(0L), loopPointB = null) }
+                showToast("A–B loop: point A set")
+            }
+            st.loopPointB == null -> {
+                val b = exoPlayer.currentPosition.coerceAtLeast(0L)
+                if (b <= st.loopPointA + 500L) {
+                    _ui.update { it.copy(loopPointA = null, loopPointB = null) }
+                    showToast("Point B must follow point A")
+                } else {
+                    _ui.update { it.copy(loopPointB = b) }
+                    showToast("A–B loop active")
+                }
+            }
+            else -> {
+                _ui.update { it.copy(loopPointA = null, loopPointB = null) }
+                showToast("A–B loop off")
+            }
+        }
     }
 
     fun nextTrack() {
@@ -609,6 +744,30 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         store.save(updated)
         _ui.update { it.copy(persisted = updated) }
         showToast("Created \"$clean\"")
+    }
+
+    fun exportPlaylists(uri: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                it.write(store.exportPlaylists(_ui.value.persisted))
+            } ?: error("Couldn't open export file")
+        }.onSuccess { showToast("Playlists exported") }
+            .onFailure { showToast("Playlist export failed") }
+    }
+
+    fun importPlaylists(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val json = getApplication<Application>().contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Couldn't read playlist file")
+                val imported = store.importPlaylists(json)
+                val updated = _ui.value.persisted.copy(playlists = imported + _ui.value.persisted.playlists)
+                store.save(updated)
+                _ui.update { it.copy(persisted = updated) }
+                imported.size
+            }.onSuccess { count -> showToast("Imported $count playlist${if (count == 1) "" else "s"}") }
+                .onFailure { showToast("Playlist import failed: ${it.message ?: "invalid file"}") }
+        }
     }
 
     fun addTrackToPlaylist(playlistId: String, track: VesperTrack) {

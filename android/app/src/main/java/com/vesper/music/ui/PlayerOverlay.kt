@@ -117,6 +117,7 @@ fun PlayerOverlay(
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
     onSetLyricsOffset: (Long) -> Unit,
+    onCycleAbLoop: () -> Unit,
 ) {
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -221,6 +222,7 @@ fun PlayerOverlay(
                         onRemoveQueueItem = onRemoveQueueItem,
                         onClearQueue = onClearQueue,
                         onSetLyricsOffset = onSetLyricsOffset,
+                        onCycleAbLoop = onCycleAbLoop,
                     )
                 } else {
                     VerticalPlayerStage(
@@ -246,6 +248,7 @@ fun PlayerOverlay(
                         onRemoveQueueItem = onRemoveQueueItem,
                         onClearQueue = onClearQueue,
                         onSetLyricsOffset = onSetLyricsOffset,
+                        onCycleAbLoop = onCycleAbLoop,
                     )
                 }
             }
@@ -332,6 +335,7 @@ private fun HorizontalPlayerStage(
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
     onSetLyricsOffset: (Long) -> Unit,
+    onCycleAbLoop: () -> Unit,
 ) {
     val track = ui.currentTrack
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
@@ -531,6 +535,7 @@ private fun HorizontalPlayerStage(
                             SpectrumVisualizer(ui.isPlaying, bars = 36, modifier = Modifier.fillMaxWidth().height(54.dp))
                             SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction)
                             TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat)
+                            AbLoopButton(ui, onCycleAbLoop)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text("🔊", fontSize = 14.sp)
                                 Slider(
@@ -586,6 +591,7 @@ private fun VerticalPlayerStage(
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
     onSetLyricsOffset: (Long) -> Unit,
+    onCycleAbLoop: () -> Unit,
 ) {
     val track = ui.currentTrack
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
@@ -751,6 +757,7 @@ private fun VerticalPlayerStage(
         SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, centerBadge = ui.currentBadge)
 
         TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat)
+        AbLoopButton(ui, onCycleAbLoop)
 
         Spacer(Modifier.height(6.dp))
 
@@ -902,6 +909,22 @@ private fun QueuePaneContent(
             }
         }
     }
+}
+
+@Composable
+private fun AbLoopButton(ui: VesperUiState, onCycle: () -> Unit) {
+    val label = when {
+        ui.loopPointA == null -> "A–B loop off · tap to set A"
+        ui.loopPointB == null -> "A set · tap to set B"
+        else -> "A–B loop active · tap to clear"
+    }
+    Box(
+        modifier = Modifier.clip(CircleShape)
+            .background(Color.White.copy(alpha = if (ui.loopPointB != null) 0.2f else 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+            .clickable(onClick = onCycle)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) { Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
