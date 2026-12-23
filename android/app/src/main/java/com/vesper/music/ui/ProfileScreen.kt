@@ -65,7 +65,7 @@ fun ProfileScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 186.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 112.dp, bottom = 186.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Big Artist Poster Hero

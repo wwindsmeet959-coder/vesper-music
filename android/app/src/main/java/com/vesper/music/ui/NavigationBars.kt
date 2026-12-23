@@ -67,7 +67,7 @@ import kotlin.math.roundToInt
 fun FloatingGlassTopBar(
     avatarLetter: String,
     onBrandClick: () -> Unit,
-    onReplayIntro: () -> Unit,
+    onSearchClick: () -> Unit,
     onOpenPlayer: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -103,7 +103,7 @@ fun FloatingGlassTopBar(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TopCircleBtn("✦", onReplayIntro)
+            TopCircleBtn("⌕", onSearchClick)
             TopCircleBtn("◎", onOpenPlayer)
             Box(
                 modifier = Modifier

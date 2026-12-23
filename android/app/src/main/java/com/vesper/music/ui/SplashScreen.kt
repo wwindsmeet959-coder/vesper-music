@@ -72,7 +72,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.radialGradient(listOf(Color(0xFF1D1844), Color(0xFF070812), Color(0xFF030308))))
+            .background(Brush.radialGradient(listOf(Color(0xFF171526), Color(0xFF08090F), Color(0xFF030406))))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onFinished),
         contentAlignment = Alignment.Center,
     ) {

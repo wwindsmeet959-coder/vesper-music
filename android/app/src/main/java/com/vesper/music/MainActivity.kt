@@ -10,6 +10,8 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +71,18 @@ private fun VesperApp(vm: VesperViewModel) {
     val avatarLetter = ui.persisted.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    var topBarVisible by remember { mutableStateOf(true) }
+    val scrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (consumed.y < -1f) topBarVisible = false
+                if (consumed.y > 1f) topBarVisible = true
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
         // Artwork-reactive ambient aurora backdrop
         AuroraBackdrop(trackId = ui.currentTrack?.id)
 
@@ -102,17 +120,21 @@ private fun VesperApp(vm: VesperViewModel) {
         }
 
         // Floating transparent glass top bar
-        FloatingGlassTopBar(
-            avatarLetter = avatarLetter,
-            onBrandClick = { vm.setTab(NavTab.HOME) },
-            onReplayIntro = vm::replaySplash,
-            onOpenPlayer = { vm.setPlayerOpen(true) },
-            onProfileClick = { vm.setTab(NavTab.PROFILE) },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+        AnimatedVisibility(
+            visible = topBarVisible && !ui.playerOpen && !ui.showSplash,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            FloatingGlassTopBar(
+                avatarLetter = avatarLetter,
+                onBrandClick = { vm.setTab(NavTab.HOME) },
+                onSearchClick = { vm.setTab(NavTab.SEARCH) },
+                onOpenPlayer = { vm.setPlayerOpen(true) },
+                onProfileClick = { vm.setTab(NavTab.PROFILE) },
+                modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
 
         // Floating mini player (sits cleanly above bottom nav pill)
         val current = ui.currentTrack

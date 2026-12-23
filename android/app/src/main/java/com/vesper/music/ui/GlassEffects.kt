@@ -54,7 +54,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object VesperColors {
-    val Bg = Color(0xFF060710)
+    val Bg = Color(0xFF050609)
     val Text = Color(0xFFF6F7FB)
     val TextDim = Color(0xB3EBEEFC)
     val TextFaint = Color(0x6CEBEEFC)
@@ -107,9 +107,9 @@ fun Modifier.liquidGlass(
         .background(
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.145f * alphaBoost),
-                    0.48f to Color.White.copy(alpha = 0.045f * alphaBoost),
-                    1.0f to Color.White.copy(alpha = 0.105f * alphaBoost),
+                    0.0f to Color(0xFFB9C1D8).copy(alpha = 0.095f * alphaBoost),
+                    0.48f to Color(0xFFBAC3D8).copy(alpha = 0.028f * alphaBoost),
+                    1.0f to Color(0xFFBAC3D8).copy(alpha = 0.065f * alphaBoost),
                 )
             )
         )
@@ -237,9 +237,9 @@ fun AuroraBackdrop(trackId: String?, modifier: Modifier = Modifier) {
         val o2 = Offset(w * (0.84f + 0.12f * sin(phase)), h * (0.80f + 0.10f * cos(phase)))
         val o3 = Offset(w * (0.50f + 0.18f * cos(phase * 0.8f + 1.2f)), h * (0.45f + 0.12f * sin(phase * 0.7f)))
 
-        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.52f), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
-        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.44f), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)
-        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.30f), Color.Transparent), o3, w * 0.62f), center = o3, radius = w * 0.62f)
+        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.34f), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
+        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.30f), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)
+        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.20f), Color.Transparent), o3, w * 0.62f), center = o3, radius = w * 0.62f)
     }
 }
 
