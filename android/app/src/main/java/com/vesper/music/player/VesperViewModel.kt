@@ -433,6 +433,8 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 lyrics = LyricsResult(),
                 lyricsLoading = true,
                 activeLyricIndex = -1,
+                loopPointA = null,
+                loopPointB = null,
                 hzAutoMode = true,
             )
         }
