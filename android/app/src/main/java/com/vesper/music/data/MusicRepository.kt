@@ -109,7 +109,7 @@ class MusicRepository(
         val chillDef = async { runCatching { filterAudioIntent("late night chill vibes", jioSaavn.searchSongs("late night lofi chill vibes", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
         val punjabiDef = async { runCatching { filterAudioIntent("punjabi hits", jioSaavn.searchSongs("ap dhillon karan aujla diljit", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
         val arijitDef = async { runCatching { filterAudioIntent("arijit singh songs", jioSaavn.searchSongs("arijit singh best songs", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
-        val ymusicTrendDef = async { runCatching { youtube.search("new trending songs", 12) }.getOrDefault(emptyList()) }
+        val ymusicTrendDef = async { runCatching { youtube.searchTracks("new trending songs", 12) }.getOrDefault(emptyList()) }
 
         val latest = latestDef.await().distinctBy { it.id }.take(12)
         val trending = trendDef.await().distinctBy { it.id }
