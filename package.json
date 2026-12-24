@@ -6,6 +6,7 @@
   "main": "desktop/main.cjs",
   "author": "Vesper Music",
   "description": "Vesper — Liquid Glass Web Music Player powered by JioSaavn Kit",
+  "desktopName": "Vesper",
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
@@ -16,7 +17,6 @@
   "build": {
     "appId": "com.vesper.music.desktop",
     "productName": "Vesper",
-    "desktopName": "Vesper",
     "asar": true,
     "directories": { "output": "dist-desktop" },
     "files": [
