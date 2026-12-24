@@ -1,2 +1,2 @@
-onlyBuiltDependencies:
-  - electron-winstaller
+allowBuilds:
+  electron-winstaller: true
