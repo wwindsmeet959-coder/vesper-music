@@ -16,6 +16,7 @@
   "build": {
     "appId": "com.vesper.music.desktop",
     "productName": "Vesper",
+    "desktopName": "Vesper",
     "asar": true,
     "directories": { "output": "dist-desktop" },
     "files": [
@@ -38,7 +39,6 @@
     },
     "linux": {
       "icon": "desktop/resources/vesper.png",
-      "desktopName": "Vesper",
       "syncDesktopName": true,
       "category": "AudioVideo",
       "maintainer": "Vesper Music",
