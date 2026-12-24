@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -57,26 +59,30 @@ object VesperColors {
     val Text = Color(0xFFF6F7FB)
     val TextDim = Color(0xB3EBEEFC)
     val TextFaint = Color(0x6CEBEEFC)
-    val Violet = Color(0xFFC4B5FD)
-    val Sky = Color(0xFF7DD3FC)
-    val Pink = Color(0xFFF472B6)
+    val DefaultPalette = listOf(Color(0xFF86A7B5), Color(0xFF758B9D), Color(0xFFA18F76))
+    private var adaptivePalette by mutableStateOf(DefaultPalette)
+    private var glassAlpha by mutableStateOf(0.82f)
+    private var atmosphereAlpha by mutableStateOf(0.72f)
+    private var transitionMs by mutableStateOf(650)
+    val Violet get() = adaptivePalette[0]
+    val Sky get() = adaptivePalette[1]
+    val Pink get() = adaptivePalette[2]
     val Emerald = Color(0xFF34D399)
     val Amber = Color(0xFFFDBA74)
 
-    val palettes = listOf(
-        Triple(Color(0xFF8B5CF6), Color(0xFF38BDF8), Color(0xFFF472B6)),
-        Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), Color(0xFFFB7185)),
-        Triple(Color(0xFF0EA5E9), Color(0xFF6366F1), Color(0xFF2DD4BF)),
-        Triple(Color(0xFFF97316), Color(0xFFEC4899), Color(0xFFA855F7)),
-        Triple(Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFF8B5CF6)),
-    )
-
-    fun paletteFor(id: String?): Triple<Color, Color, Color> {
-        if (id.isNullOrBlank()) return palettes[0]
-        var h = 0
-        for (c in id) h = h * 31 + c.code
-        return palettes[kotlin.math.abs(h) % palettes.size]
+    fun updateArtworkPalette(palette: List<Color>?, glass: String, atmosphere: String, transition: String) {
+        adaptivePalette = palette?.takeIf { it.size >= 3 }?.take(3) ?: DefaultPalette
+        glassAlpha = when (glass) { "low" -> 0.58f; "high" -> 1f; else -> 0.82f }
+        atmosphereAlpha = when (atmosphere) { "minimal" -> 0.42f; "immersive" -> 0.82f; else -> 0.62f }
+        transitionMs = when (transition) { "instant" -> 0; "fast" -> 220; else -> 650 }
     }
+
+    val GlassAlpha get() = glassAlpha
+    val AtmosphereAlpha get() = atmosphereAlpha
+    val TransitionMs get() = transitionMs
+
+    fun paletteFor(@Suppress("UNUSED_PARAMETER") id: String?): Triple<Color, Color, Color> =
+        Triple(DefaultPalette[0], DefaultPalette[1], DefaultPalette[2])
 }
 
 fun formatDuration(sec: Int?): String {
@@ -100,15 +106,18 @@ fun Modifier.liquidGlass(
     elevation: Dp = 14.dp,
 ): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
+    val adaptiveAccent by animateColorAsState(VesperColors.Violet, tween(VesperColors.TransitionMs), label = "glassArtworkAccent")
+    val adaptiveSecondary by animateColorAsState(VesperColors.Sky, tween(VesperColors.TransitionMs), label = "glassArtworkSecondary")
+    val intensity = VesperColors.GlassAlpha
     this
         .shadow(elevation = elevation, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(shape)
         .background(
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFFB9C1D8).copy(alpha = 0.095f * alphaBoost),
-                    0.48f to Color(0xFFBAC3D8).copy(alpha = 0.028f * alphaBoost),
-                    1.0f to Color(0xFFBAC3D8).copy(alpha = 0.065f * alphaBoost),
+                    0.0f to adaptiveAccent.copy(alpha = 0.075f * alphaBoost * intensity),
+                    0.48f to Color(0xFFBAC3D8).copy(alpha = 0.025f * alphaBoost * intensity),
+                    1.0f to adaptiveSecondary.copy(alpha = 0.055f * alphaBoost * intensity),
                 )
             )
         )
@@ -127,11 +136,11 @@ fun Modifier.liquidGlass(
             drawRoundRect(
                 brush = Brush.sweepGradient(
                     0.0f to Color.White.copy(alpha = 0.56f),
-                    0.16f to Color(0xFFBAE6FD).copy(alpha = 0.34f),
+                    0.16f to adaptiveSecondary.copy(alpha = 0.30f),
                     0.33f to Color.White.copy(alpha = 0.08f),
-                    0.50f to Color(0xFFF472B6).copy(alpha = 0.26f),
+                    0.50f to adaptiveAccent.copy(alpha = 0.22f),
                     0.68f to Color.White.copy(alpha = 0.36f),
-                    0.84f to Color(0xFFC4B5FD).copy(alpha = 0.26f),
+                    0.84f to adaptiveSecondary.copy(alpha = 0.22f),
                     1.0f to Color.White.copy(alpha = 0.56f),
                 ),
                 cornerRadius = cr,
@@ -220,9 +229,9 @@ fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifi
     val p1 = artworkPalette?.getOrNull(0) ?: fallback.first
     val p2 = artworkPalette?.getOrNull(1) ?: fallback.second
     val p3 = artworkPalette?.getOrNull(2) ?: fallback.third
-    val c1 by animateColorAsState(p1, tween(1200), label = "c1")
-    val c2 by animateColorAsState(p2, tween(1200), label = "c2")
-    val c3 by animateColorAsState(p3, tween(1200), label = "c3")
+    val c1 by animateColorAsState(p1, tween(VesperColors.TransitionMs), label = "c1")
+    val c2 by animateColorAsState(p2, tween(VesperColors.TransitionMs), label = "c2")
+    val c3 by animateColorAsState(p3, tween(VesperColors.TransitionMs), label = "c3")
 
     val inf = rememberInfiniteTransition(label = "aurora")
     val phase by inf.animateFloat(
@@ -240,9 +249,9 @@ fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifi
         val o2 = Offset(w * (0.84f + 0.12f * motion * sin(phase)), h * (0.80f + 0.10f * motion * cos(phase)))
         val o3 = Offset(w * (0.50f + 0.18f * motion * cos(phase * 0.8f + 1.2f)), h * (0.45f + 0.12f * motion * sin(phase * 0.7f)))
 
-        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.34f), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
-        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.30f), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)
-        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.20f), Color.Transparent), o3, w * 0.62f), center = o3, radius = w * 0.62f)
+        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.28f * VesperColors.AtmosphereAlpha), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
+        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.24f * VesperColors.AtmosphereAlpha), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)
+        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.16f * VesperColors.AtmosphereAlpha), Color.Transparent), o3, w * 0.62f), center = o3, radius = w * 0.62f)
     }
 }
 

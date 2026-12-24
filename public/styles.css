@@ -9,6 +9,15 @@
   --accent-a: #8b5cf6;
   --accent-b: #38bdf8;
   --accent-c: #f472b6;
+  --glass-blur: 23px;
+  --glass-opacity: 0.82;
+  --glass-highlight-alpha: 0.12;
+  --glass-mid-alpha: 0.04;
+  --glass-low-alpha: 0.15;
+  --glass-end-alpha: 0.095;
+  --glass-border-alpha: 0.12;
+  --atmosphere-opacity: 0.72;
+  --theme-transition-ms: 650ms;
   --radius-xl: 30px;
   --radius-lg: 24px;
   --radius-md: 18px;
@@ -67,13 +76,13 @@ img {
   position: relative;
   background: linear-gradient(
     var(--light-angle, 145deg),
-    rgba(255, 255, 255, 0.145) 0%,
-    rgba(255, 255, 255, 0.04) 48%,
-    rgba(255, 255, 255, 0.095) 100%
+    rgba(255, 255, 255, var(--glass-highlight-alpha)) 0%,
+    rgba(255, 255, 255, var(--glass-mid-alpha)) 48%,
+    rgba(255, 255, 255, var(--glass-end-alpha)) 100%
   );
-  backdrop-filter: blur(30px) saturate(195%);
-  -webkit-backdrop-filter: blur(30px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+  border: 1px solid color-mix(in srgb, white var(--glass-border-alpha), transparent);
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
     inset 0 -1.5px 0 rgba(255, 255, 255, 0.09),
@@ -154,8 +163,8 @@ img {
   position: absolute;
   border-radius: 50%;
   filter: blur(88px);
-  opacity: 0.56;
-  transition: background 1.4s var(--smooth), transform 1.4s var(--smooth);
+  opacity: var(--atmosphere-opacity);
+  transition: background var(--theme-transition-ms) var(--smooth), transform 1.4s var(--smooth), opacity var(--theme-transition-ms) ease;
   will-change: transform;
 }
 
@@ -188,7 +197,7 @@ img {
   max-height: 520px;
   top: 34%;
   left: 38%;
-  opacity: 0.36;
+  opacity: calc(var(--atmosphere-opacity) * 0.52);
   background: radial-gradient(circle, var(--accent-c) 0%, transparent 72%);
   animation: driftC 19s ease-in-out infinite alternate;
 }
@@ -199,8 +208,8 @@ img {
   background-size: cover;
   background-position: center;
   filter: blur(95px) saturate(160%);
-  opacity: 0.24;
-  transition: background-image 1.1s ease, opacity 1s ease;
+  opacity: calc(var(--atmosphere-opacity) * 0.28);
+  transition: background-image 1.1s ease, opacity var(--theme-transition-ms) ease;
 }
 
 .aurora-noise {
@@ -1028,6 +1037,17 @@ img {
   border: 1px solid rgba(192,132,252,0.38);
 }
 
+.badge-yt {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(248,113,113,0.18);
+  color: #fecaca;
+  border: 1px solid rgba(248,113,113,0.38);
+}
+
 .track-dur {
   font-size: 0.76rem;
   color: var(--text-faint);
@@ -1522,6 +1542,15 @@ img {
   padding: 12px 0;
   border-top: 1px solid rgba(255,255,255,0.08);
 }
+.setting-switch { position: relative; display: inline-flex; flex: 0 0 auto; width: 44px; height: 26px; cursor: pointer; }
+.setting-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.setting-switch span { width: 100%; border-radius: 99px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); transition: background var(--theme-transition-ms), border-color var(--theme-transition-ms); }
+.setting-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #d9dce5; transition: transform 180ms ease, background var(--theme-transition-ms); }
+.setting-switch input:checked + span { background: color-mix(in srgb, var(--accent-a) 48%, transparent); border-color: color-mix(in srgb, var(--accent-a) 60%, white 18%); }
+.setting-switch input:checked + span::after { transform: translateX(18px); background: #fff; }
+.setting-switch input:focus-visible + span { outline: 2px solid var(--accent-a); outline-offset: 3px; }
+.setting-note { margin: 12px 0 0; color: var(--text-faint); font-size: .72rem; line-height: 1.5; }
+.appearance-settings { margin-top: 10px; }
 .glass-select {
   background: rgba(255,255,255,0.1);
   border: 1px solid rgba(255,255,255,0.2);
@@ -1529,8 +1558,20 @@ img {
   padding: 8px 12px;
   font-size: 0.84rem;
   outline: none;
+  transition: border-color var(--theme-transition-ms), background-color var(--theme-transition-ms);
 }
 .glass-select option { background: #101224; color: #fff; }
+.quality-pill { cursor: pointer; }
+.quality-pill:focus-visible, .mini-btn:focus-visible, button:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 3px; }
+.audio-detail-list .setting-row span { color: var(--text-dim); font-size: .78rem; text-align: right; }
+.pill-btn.primary-glass { border-color: color-mix(in srgb, var(--accent-a) 45%, rgba(255,255,255,.24)); }
+.nav-slider, .nav-active-pill { background-color: color-mix(in srgb, var(--accent-a) 24%, rgba(255,255,255,.16)); }
+html[data-reduce-motion="true"] *, html[data-reduce-motion="true"] *::before, html[data-reduce-motion="true"] *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
 
 /* =========================================================
    CREATOR / ABOUT FOOTER CARD

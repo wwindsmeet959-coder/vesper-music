@@ -76,7 +76,7 @@ data class VesperUiState(
     val queue: List<VesperTrack> = emptyList(),
     val queueIndex: Int = -1,
     val currentTrack: VesperTrack? = null,
-    val currentBadge: String = "320 kbps",
+    val currentBadge: String = "Unavailable",
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
@@ -101,6 +101,7 @@ data class VesperUiState(
     val vtDrawer: VtDrawerMode = VtDrawerMode.NONE,
     val eqPresetId: String = "flat",
     val eqGainsDb: List<Int> = listOf(0, 0, 0, 0, 0),
+    val eqAvailable: Boolean? = null,
     val toast: String? = null,
     val availableUpdate: VesperUpdate? = null,
     val showUpdatePrompt: Boolean = false,
@@ -130,6 +131,8 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         positionMs = initialState.lastPositionMs,
         lyricsStyle = runCatching { LyricsStyle.valueOf(initialState.lyricsStyle) }.getOrDefault(LyricsStyle.KARAOKE),
         lyricsOffsetMs = initialState.lyricsOffsetMs,
+        eqPresetId = initialState.eqPresetId,
+        eqGainsDb = initialState.eqGainsDb,
     ))
     val ui: StateFlow<VesperUiState> = _ui.asStateFlow()
 
@@ -336,6 +339,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     fun setHistoryEnabled(enabled: Boolean) = updatePreferences { copy(historyEnabled = enabled) }
     fun setNotificationLyrics(enabled: Boolean) = updatePreferences { copy(showLyricsInNotification = enabled) }
     fun setReduceMotion(enabled: Boolean) = updatePreferences { copy(reduceMotion = enabled) }
+    fun setDynamicArtworkTheme(enabled: Boolean) = updatePreferences { copy(dynamicArtworkTheme = enabled) }
+    fun setThemeTransition(value: String) = updatePreferences { copy(themeTransition = value.takeIf { it in setOf("smooth", "fast", "instant") } ?: "smooth") }
+    fun setThemeAtmosphere(value: String) = updatePreferences { copy(themeAtmosphere = value.takeIf { it in setOf("minimal", "balanced", "immersive") } ?: "balanced") }
+    fun setGlassIntensity(value: String) = updatePreferences { copy(glassIntensity = value.takeIf { it in setOf("low", "balanced", "high") } ?: "balanced") }
     fun setAutoUpdateDelay(minutes: Int) {
         val updated = _ui.value.persisted.copy(autoUpdateDelayMinutes = minutes.coerceIn(0, 30))
         store.save(updated)
@@ -354,6 +361,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     private var updateJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var eqPersistJob: Job? = null
     private var installAfterPermissionGranted = false
     private var updateCheckStarted = false
     fun checkForUpdate(force: Boolean = false) {
@@ -824,7 +832,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyEqPreset(presetId: String) {
         val preset = VesperPresets.eqPresets.firstOrNull { it.id == presetId } ?: return
-        _ui.update { it.copy(eqPresetId = preset.id, eqGainsDb = preset.gainsDb) }
+        eqPersistJob?.cancel()
+        val persisted = _ui.value.persisted.copy(eqPresetId = preset.id, eqGainsDb = preset.gainsDb)
+        store.save(persisted)
+        _ui.update { it.copy(eqPresetId = preset.id, eqGainsDb = preset.gainsDb, persisted = persisted) }
         applyEqualizer()
         showToast("EQ: ${preset.label}")
     }
@@ -832,14 +843,23 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     fun setEqBand(bandIdx: Int, gainDb: Int) {
         val next = _ui.value.eqGainsDb.toMutableList()
         if (bandIdx in next.indices) next[bandIdx] = gainDb.coerceIn(-12, 12)
-        _ui.update { it.copy(eqPresetId = "custom", eqGainsDb = next) }
+        val persisted = _ui.value.persisted.copy(eqPresetId = "custom", eqGainsDb = next)
+        _ui.update { it.copy(eqPresetId = "custom", eqGainsDb = next, persisted = persisted) }
+        eqPersistJob?.cancel()
+        eqPersistJob = viewModelScope.launch {
+            delay(350)
+            store.save(_ui.value.persisted)
+        }
         applyEqualizer()
     }
 
     private fun applyEqualizer() {
+        val session = exoPlayer.audioSessionId
+        if (session <= 0) {
+            _ui.update { it.copy(eqAvailable = false) }
+            return
+        }
         runCatching {
-            val session = exoPlayer.audioSessionId
-            if (session <= 0) return
             if (equalizer == null) {
                 equalizer = Equalizer(0, session).apply { enabled = true }
             }
@@ -851,7 +871,8 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 val mb = (gains[b] * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort()
                 eq.setBandLevel(b.toShort(), mb)
             }
-        }
+        }.onSuccess { _ui.update { it.copy(eqAvailable = true) } }
+            .onFailure { _ui.update { it.copy(eqAvailable = false) } }
     }
 
     fun toggleLike(track: VesperTrack) {

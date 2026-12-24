@@ -457,6 +457,29 @@
                 <option value="96">96 kbps</option>
               </select>
             </div>
+            <div class="appearance-settings">
+              <div class="setting-row">
+                <div><strong>Dynamic artwork theme</strong><p class="muted small">Use colors sampled from the current cover art.</p></div>
+                <label class="setting-switch"><input id="dynamicThemeToggle" type="checkbox" aria-label="Dynamic artwork theme"><span></span></label>
+              </div>
+              <div class="setting-row">
+                <div><strong>Theme transition</strong><p class="muted small">Color change when the song changes.</p></div>
+                <select id="themeTransitionSelect" class="glass-select" aria-label="Theme transition"><option value="smooth">Smooth</option><option value="fast">Fast</option><option value="instant">Instant</option></select>
+              </div>
+              <div class="setting-row">
+                <div><strong>Atmosphere</strong><p class="muted small">Keep artwork color in the background.</p></div>
+                <select id="themeAtmosphereSelect" class="glass-select" aria-label="Artwork atmosphere"><option value="minimal">Minimal</option><option value="balanced">Balanced</option><option value="immersive">Immersive</option></select>
+              </div>
+              <div class="setting-row">
+                <div><strong>Glass intensity</strong><p class="muted small">Lower blur can help older devices.</p></div>
+                <select id="glassIntensitySelect" class="glass-select" aria-label="Glass intensity"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option></select>
+              </div>
+              <div class="setting-row">
+                <div><strong>Reduce motion</strong><p class="muted small">Reduce nonessential movement and transitions.</p></div>
+                <label class="setting-switch"><input id="reduceMotionToggle" type="checkbox" aria-label="Reduce motion"><span></span></label>
+              </div>
+              <p class="setting-note">Artwork colors are sampled when a track changes and cached for this session. Lyrics remain line-synced only when timing data is available.</p>
+            </div>
           </div>
         </div>
 
@@ -624,7 +647,7 @@
               <input type="range" class="glass-slider" id="hzSeekSlider" min="0" max="100" value="0" step="0.1" />
               <div class="time-row">
                 <span id="hzCurTime">0:00</span>
-                <span class="quality-pill" id="hzAlbumChip">Stereo</span>
+                <button class="quality-pill" id="hzAlbumChip" type="button" aria-label="Show audio details">Audio details</button>
                 <span id="hzDurTime">0:00</span>
               </div>
             </div>
@@ -750,7 +773,7 @@
         <input type="range" class="glass-slider" id="vtSeekSlider" min="0" max="100" value="0" step="0.1" />
         <div class="time-row">
           <span id="vtCurTime">0:00</span>
-          <span class="quality-pill" id="vtQualityPill">320 kbps</span>
+          <button class="quality-pill" id="vtQualityPill" type="button" aria-label="Show audio details">Unavailable</button>
           <span id="vtDurTime">0:00</span>
         </div>
       </div>

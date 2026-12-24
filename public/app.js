@@ -71,6 +71,11 @@ const state = {
   streak: saved.streak || { count: 1, lastDate: todayKey() },
   totalPlays: Number(saved.totalPlays || 0),
   totalSeconds: Number(saved.totalSeconds || 0),
+  dynamicArtworkTheme: saved.dynamicArtworkTheme !== false,
+  themeTransition: ["smooth", "fast", "instant"].includes(saved.themeTransition) ? saved.themeTransition : "smooth",
+  themeAtmosphere: ["minimal", "balanced", "immersive"].includes(saved.themeAtmosphere) ? saved.themeAtmosphere : "balanced",
+  glassIntensity: ["low", "balanced", "high"].includes(saved.glassIntensity) ? saved.glassIntensity : "balanced",
+  reduceMotion: Boolean(saved.reduceMotion),
 
   // Runtime
   homeData: null,
@@ -112,6 +117,11 @@ function saveState() {
         streak: state.streak,
         totalPlays: state.totalPlays,
         totalSeconds: state.totalSeconds,
+        dynamicArtworkTheme: state.dynamicArtworkTheme,
+        themeTransition: state.themeTransition,
+        themeAtmosphere: state.themeAtmosphere,
+        glassIntensity: state.glassIntensity,
+        reduceMotion: state.reduceMotion,
       })
     );
   } catch {}
@@ -263,20 +273,155 @@ function toast(msg) {
   }, 2400);
 }
 
-function paletteFor(id = "") {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return PALETTES[Math.abs(h) % PALETTES.length];
+const DEFAULT_THEME = ["#86A7B5", "#758B9D", "#A18F76"];
+const artworkPaletteCache = new Map();
+let themeRequestId = 0;
+let paletteFrame = 0;
+
+function parseHexColor(hex) {
+  const value = Number.parseInt(String(hex).replace("#", ""), 16);
+  return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
 }
 
-function applyArtworkTheme(track) {
-  const [a, b, c] = paletteFor(track?.id || "vesper");
-  document.documentElement.style.setProperty("--accent-a", a);
-  document.documentElement.style.setProperty("--accent-b", b);
-  document.documentElement.style.setProperty("--accent-c", c);
+function colorToHex({ r, g, b }) {
+  return `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function rgbToHsl({ r, g, b }) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+  if (delta) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, s, l];
+}
+
+function hslToHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return colorToHex({ r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 });
+}
+
+async function extractArtworkPalette(url) {
+  if (!url || url.startsWith("data:")) return null;
+  if (artworkPaletteCache.has(url)) return artworkPaletteCache.get(url);
+  try {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 48;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(image, 0, 0, 48, 48);
+    const pixels = ctx.getImageData(3, 3, 42, 42).data;
+    const bins = Array.from({ length: 24 }, () => ({ n: 0, h: 0, s: 0, l: 0 }));
+    const neutral = [];
+    for (let i = 0; i < pixels.length; i += 16) {
+      const alpha = pixels[i + 3];
+      if (alpha < 160) continue;
+      const color = { r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] };
+      const [h, s, l] = rgbToHsl(color);
+      if (l < 0.12 || l > 0.92) continue;
+      if (s < 0.2) { neutral.push({ color, l }); continue; }
+      const bin = bins[Math.floor(h / 15) % bins.length];
+      bin.n++; bin.h += h; bin.s += s; bin.l += l;
+    }
+    const ranked = bins.filter((bin) => bin.n > 0).sort((a, b) => b.n - a.n);
+    if (!ranked.length) {
+      const middle = neutral.filter((sample) => sample.l > 0.2 && sample.l < 0.8);
+      if (!middle.length) return null;
+      const avg = middle.reduce((acc, sample) => ({ r: acc.r + sample.color.r, g: acc.g + sample.color.g, b: acc.b + sample.color.b }), { r: 0, g: 0, b: 0 });
+      const palette = [colorToHex({ r: avg.r / middle.length, g: avg.g / middle.length, b: avg.b / middle.length }), ...DEFAULT_THEME.slice(1)];
+      artworkPaletteCache.set(url, palette);
+      return palette;
+    }
+    const primary = ranked[0];
+    const secondary = ranked.find((bin) => {
+      const hue = bin.h / bin.n;
+      const diff = Math.abs(hue - primary.h / primary.n);
+      return Math.min(diff, 360 - diff) > 28;
+    }) || ranked[1] || primary;
+    const hueA = primary.h / primary.n;
+    const hueB = secondary.h / secondary.n;
+    const palette = [hslToHex(hueA, 0.58, 0.64), hslToHex(hueB, 0.48, 0.56), hslToHex((hueA + hueB + 35) % 360, 0.42, 0.48)];
+    artworkPaletteCache.set(url, palette);
+    if (artworkPaletteCache.size > 128) artworkPaletteCache.delete(artworkPaletteCache.keys().next().value);
+    return palette;
+  } catch {
+    return null;
+  }
+}
+
+function applyPalette(palette, durationMs) {
+  if (paletteFrame) cancelAnimationFrame(paletteFrame);
+  paletteFrame = 0;
+  const root = document.documentElement;
+  const keys = ["--accent-a", "--accent-b", "--accent-c"];
+  const start = keys.map((key) => parseHexColor(getComputedStyle(root).getPropertyValue(key).trim() || DEFAULT_THEME[0]));
+  const end = palette.map(parseHexColor);
+  if (!durationMs || state.reduceMotion) {
+    keys.forEach((key, i) => root.style.setProperty(key, palette[i]));
+    return;
+  }
+  const began = performance.now();
+  const tick = (now) => {
+    const progress = Math.min(1, (now - began) / durationMs);
+    const eased = progress * progress * (3 - 2 * progress);
+    keys.forEach((key, i) => root.style.setProperty(key, colorToHex({
+      r: start[i].r + (end[i].r - start[i].r) * eased,
+      g: start[i].g + (end[i].g - start[i].g) * eased,
+      b: start[i].b + (end[i].b - start[i].b) * eased,
+    })));
+    if (progress < 1) paletteFrame = requestAnimationFrame(tick);
+    else paletteFrame = 0;
+  };
+  paletteFrame = requestAnimationFrame(tick);
+}
+
+async function applyArtworkTheme(track) {
+  const requestId = ++themeRequestId;
   const art = track?.image || "";
+  const root = document.documentElement;
+  const durations = { smooth: 650, fast: 220, instant: 0 };
+  root.style.setProperty("--theme-transition-ms", `${durations[state.themeTransition]}ms`);
+  root.dataset.reduceMotion = String(state.reduceMotion);
+  const glass = {
+    low: ["12px", "0.58", "0.075", "0.025", "0.10", "0.10", "0.063"],
+    balanced: ["23px", "0.82", "0.12", "0.04", "0.15", "0.15", "0.095"],
+    high: ["30px", "1", "0.145", "0.05", "0.19", "0.19", "0.12"],
+  }[state.glassIntensity];
+  root.style.setProperty("--glass-blur", glass[0]);
+  root.style.setProperty("--glass-opacity", glass[1]);
+  root.style.setProperty("--glass-highlight-alpha", glass[2]);
+  root.style.setProperty("--glass-mid-alpha", glass[3]);
+  root.style.setProperty("--glass-low-alpha", glass[4]);
+  root.style.setProperty("--glass-end-alpha", glass[5]);
+  root.style.setProperty("--glass-border-alpha", glass[6]);
+  const atmosphere = { minimal: "0.42", balanced: "0.72", immersive: "0.88" }[state.themeAtmosphere];
+  root.style.setProperty("--atmosphere-opacity", atmosphere);
   $("#auroraArtWash").style.backgroundImage = art ? `url("${art}")` : "none";
   $("#playerBgArt").style.backgroundImage = art ? `url("${art}")` : "none";
+  if (!state.dynamicArtworkTheme || !art) {
+    applyPalette(DEFAULT_THEME, durations[state.themeTransition]);
+    return;
+  }
+  const cached = artworkPaletteCache.get(art);
+  if (cached) applyPalette(cached, durations[state.themeTransition]);
+  const palette = await extractArtworkPalette(art);
+  if (requestId !== themeRequestId) return;
+  applyPalette(palette || DEFAULT_THEME, cached ? 0 : durations[state.themeTransition]);
 }
 
 function renderCreatorFooters() {
@@ -651,7 +796,7 @@ function trackRowHtml(t, i, { showRank = false, extraBtn = "" } = {}) {
         <div class="track-artist">${esc(t.artist || "Unknown Artist")}${showRank && count ? ` · ${count} plays` : ""}</div>
       </div>
       <div class="track-meta-right">
-        ${t.source === "audius" ? `<span class="badge-audius">AUDIUS</span>` : t.supports320 ? `<span class="badge-hd">320</span>` : t.offline ? `<span class="badge-hd">OFF</span>` : ""}
+        ${t.source === "audius" ? `<span class="badge-audius">AUDIUS</span>` : t.source === "youtube" ? `<span class="badge-yt">YOUTUBE</span>` : t.supports320 ? `<span class="badge-hd">320</span>` : t.offline ? `<span class="badge-hd">OFF</span>` : ""}
         ${t.durationSec ? `<span class="track-dur">${fmtTime(t.durationSec)}</span>` : ""}
         <button class="row-icon-btn ${liked ? "liked" : ""}" data-like-id="${esc(t.id)}" title="Like">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
@@ -692,7 +837,7 @@ function updateGreeting() {
   const g = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   $("#greetingEyebrow").textContent = g;
   $("#homeStreakText").textContent = `${state.streak.count} day streak`;
-  $("#homeQualityBadge").textContent = state.quality === "auto" ? "320 kbps HD" : `${state.quality} kbps`;
+  $("#homeQualityBadge").textContent = state.quality === "auto" ? "Best available" : `${state.quality} kbps requested`;
 }
 
 function renderRecentAndFrequent() {
@@ -778,14 +923,11 @@ async function runSearch(query) {
       resultsEl.hidden = true;
       return;
     }
-    const srcLabel =
-      sources?.jiosaavn && sources?.audius
-        ? " · JioSaavn + Audius"
-        : sources?.audius
-          ? " · Audius"
-          : sources?.jiosaavn
-            ? " · JioSaavn"
-            : "";
+    const srcParts = [];
+    if (sources?.jiosaavn) srcParts.push("JioSaavn");
+    if (sources?.audius) srcParts.push("Audius");
+    if (sources?.youtube) srcParts.push("YouTube");
+    const srcLabel = srcParts.length ? ` · ${srcParts.join(" + ")}` : "";
     statusEl.textContent = `${results.length} results for "${q}"${srcLabel}`;
     resultsEl.hidden = false;
     resultsEl.innerHTML = results.map((t, i) => trackRowHtml(t, i)).join("");
@@ -1075,12 +1217,7 @@ async function playTrack(track, { animateDir = null } = {}) {
       }
       const data = await apiGet("/api/song", { id: track.id, quality: state.quality });
       audio.src = data.url;
-      state.currentBitrate =
-        data.source === "audius" || track.source === "audius"
-          ? "Audius"
-          : data.bitrateKbps
-            ? `${data.bitrateKbps} kbps`
-            : "HD";
+      state.currentBitrate = data.bitrateKbps ? `${data.bitrateKbps} kbps` : null;
       if (data.track?.image && !track.image) track.image = data.track.image;
       updatePlayerMeta(track);
     }
@@ -1092,6 +1229,33 @@ async function playTrack(track, { animateDir = null } = {}) {
     updateMediaSession(track);
     loadLyricsFor(track);
   } catch (err) {
+    // Dynamic fallback: a YouTube row whose stream can't be resolved (SABR-only response)
+    // plays the same song from JioSaavn/Audius via /api/resolve instead of just failing.
+    if (track.source === "youtube" && !track._ytFallbackTried) {
+      track._ytFallbackTried = true;
+      try {
+        const alt = await apiGet("/api/resolve", {
+          title: track.title,
+          artist: track.artist,
+          duration: track.durationSec || "",
+        });
+        if (alt?.url) {
+          audio.src = alt.url;
+          state.currentBitrate = alt.bitrateKbps ? `${alt.bitrateKbps} kbps` : null;
+          audio.playbackRate = state.speed;
+          await audio.play();
+          state.isPlaying = true;
+          syncPlayStateUI();
+          recordPlayStats(track);
+          updateMediaSession(track);
+          loadLyricsFor(track);
+          toast("Playing the same song from another source");
+          return;
+        }
+      } catch {
+        // Fall through to the failure toast below.
+      }
+    }
     state.isPlaying = false;
     syncPlayStateUI();
     toast(`Couldn't play "${track.title}"`);
@@ -1171,7 +1335,7 @@ function updatePlayerMeta(track) {
   const img = track?.image || FALLBACK_ART;
   const title = track?.title || "Ready to play";
   const artist = track?.artist || "Select a track";
-  const badge = state.currentBitrate || (track?.supports320 ? "320 kbps" : "HD");
+  const badge = state.currentBitrate || "Unavailable";
 
   $("#miniCover").src = img;
   $("#miniTitle").textContent = title;
@@ -1187,8 +1351,8 @@ function updatePlayerMeta(track) {
   $("#hzTitle").textContent = title;
   $("#hzArtist").textContent = artist;
   $("#hzBitrateBadge").textContent = badge;
-  $("#playerSourceLabel").textContent = badge;
-  $("#hzAlbumChip").textContent = track?.album || (track?.offline ? "Offline Vault" : "Stereo");
+  $("#playerSourceLabel").textContent = track?.offline ? "Offline Vault" : track?.source === "audius" ? "Audius" : track?.source === "youtube" ? "YouTube" : "JioSaavn";
+  $("#hzAlbumChip").textContent = track?.album || "Audio details";
   syncLikeUI();
 }
 
@@ -1358,6 +1522,8 @@ const EQ_PRESETS = {
 };
 let audioCtx = null;
 let eqFilters = [];
+let analyserNode = null;
+let frequencyData = null;
 let eqGains = [0, 0, 0, 0, 0];
 
 function ensureAudioEQ() {
@@ -1370,6 +1536,10 @@ function ensureAudioEQ() {
     if (!AC) return false;
     audioCtx = new AC();
     const src = audioCtx.createMediaElementSource(audio);
+    analyserNode = audioCtx.createAnalyser();
+    analyserNode.fftSize = 256;
+    analyserNode.smoothingTimeConstant = 0.78;
+    frequencyData = new Uint8Array(analyserNode.frequencyBinCount);
     eqFilters = EQ_FREQS.map((freq, idx) => {
       const f = audioCtx.createBiquadFilter();
       f.type = idx === 0 ? "lowshelf" : idx === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
@@ -1380,7 +1550,9 @@ function ensureAudioEQ() {
     });
     src.connect(eqFilters[0]);
     for (let i = 0; i < eqFilters.length - 1; i++) eqFilters[i].connect(eqFilters[i + 1]);
-    eqFilters[eqFilters.length - 1].connect(audioCtx.destination);
+    eqFilters[eqFilters.length - 1].connect(analyserNode);
+    analyserNode.connect(audioCtx.destination);
+    animateViz();
     return true;
   } catch {
     return false;
@@ -1470,7 +1642,8 @@ function setPlayerOpen(open) {
   const ov = $("#playerOverlay");
   ov.classList.toggle("open", open);
   ov.setAttribute("aria-hidden", String(!open));
-  if (open) syncOrientation();
+  if (open) { syncOrientation(); animateViz(); }
+  else if (vizFrame) { cancelAnimationFrame(vizFrame); vizFrame = 0; }
 }
 
 function renderVtDrawer() {
@@ -1506,28 +1679,59 @@ function renderVtDrawer() {
   }
 }
 
-// Touch/pointer swipe on Vertical art card for next/prev song switching animation
+// Artwork gestures complement the visible player controls.
 const swipeStage = $("#vtSwipeStage");
 let artDrag = null;
+let artLongPress = null;
+let lastArtworkTap = 0;
 swipeStage.addEventListener("pointerdown", (e) => {
-  artDrag = { x: e.clientX, dx: 0 };
+  artDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, longPressed: false };
+  clearTimeout(artLongPress);
+  artLongPress = setTimeout(() => {
+    if (!artDrag) return;
+    artDrag.longPressed = true;
+    if (state.currentTrack) openAddToPlaylistModal(state.currentTrack);
+  }, 560);
 });
 swipeStage.addEventListener("pointermove", (e) => {
   if (!artDrag) return;
   artDrag.dx = e.clientX - artDrag.x;
+  artDrag.dy = e.clientY - artDrag.y;
+  if (Math.hypot(artDrag.dx, artDrag.dy) > 12) clearTimeout(artLongPress);
   const card = $("#vtArtCard");
+  if (Math.abs(artDrag.dy) > Math.abs(artDrag.dx)) return;
   card.style.transition = "none";
   card.style.transform = `translateX(${artDrag.dx * 0.45}px) rotate(${artDrag.dx * 0.03}deg) scale(0.96)`;
 });
 const endArtSwipe = () => {
   if (!artDrag) return;
-  const dx = artDrag.dx;
+  clearTimeout(artLongPress);
+  const { dx, dy, longPressed } = artDrag;
   const card = $("#vtArtCard");
   card.style.transition = "";
   card.style.transform = "";
   artDrag = null;
+  if (longPressed) return;
+  if (Math.abs(dx) < 26 && Math.abs(dy) < 26) {
+    const now = performance.now();
+    if (now - lastArtworkTap < 320) {
+      toggleLike();
+      toast("Favorite updated");
+      lastArtworkTap = 0;
+    } else lastArtworkTap = now;
+    return;
+  }
   if (dx < -65) nextTrack();
   else if (dx > 65) prevTrack();
+  else if (dy < -65) {
+    if (state.playerMode === "vertical") { state.vtDrawerMode = "lyrics"; renderVtDrawer(); }
+    else setHzPane("lyrics");
+    toast("Lyrics");
+  } else if (dy > 65) {
+    if (state.playerMode === "vertical") { state.vtDrawerMode = "queue"; renderVtDrawer(); }
+    else setHzPane("queue");
+    toast("Queue");
+  }
 };
 swipeStage.addEventListener("pointerup", endArtSwipe);
 swipeStage.addEventListener("pointercancel", endArtSwipe);
@@ -1535,7 +1739,6 @@ swipeStage.addEventListener("pointercancel", endArtSwipe);
 // =========================================================
 // SMOOTH AUDIO SPECTRUM VISUALIZER (BOTH MODES)
 // =========================================================
-let vizPhase = 0;
 function drawVisualizer(canvas, barCount, heightScale = 1) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -1544,17 +1747,22 @@ function drawVisualizer(canvas, barCount, heightScale = 1) {
   ctx.clearRect(0, 0, w, h);
   const gap = 4;
   const bw = (w - gap * (barCount - 1)) / barCount;
+  if (!analyserNode || !frequencyData || !state.isPlaying) {
+    ctx.fillStyle = "rgba(220,225,235,0.34)";
+    ctx.fillRect(0, h / 2 - 1, w, 2);
+    return;
+  }
+  analyserNode.getByteFrequencyData(frequencyData);
   for (let i = 0; i < barCount; i++) {
-    const wave = state.isPlaying
-      ? 0.25 + 0.7 * Math.abs(Math.sin(vizPhase * 2.1 + i * 0.42) * Math.cos(vizPhase * 1.1 - i * 0.19))
-      : 0.12 + 0.08 * Math.sin(i * 0.6);
+    const bin = Math.min(frequencyData.length - 1, Math.floor((i / barCount) * frequencyData.length * 0.78));
+    const wave = frequencyData[bin] / 255;
     const bh = Math.max(4, wave * (h - 6) * heightScale);
     const x = i * (bw + gap);
     const y = (h - bh) / 2;
     const grad = ctx.createLinearGradient(0, y, 0, y + bh);
-    grad.addColorStop(0, "rgba(196,181,253,0.92)");
-    grad.addColorStop(0.5, "rgba(96,165,250,0.88)");
-    grad.addColorStop(1, "rgba(244,114,182,0.82)");
+    grad.addColorStop(0, getComputedStyle(document.documentElement).getPropertyValue("--accent-a").trim() || "#86A7B5");
+    grad.addColorStop(0.5, getComputedStyle(document.documentElement).getPropertyValue("--accent-b").trim() || "#758B9D");
+    grad.addColorStop(1, getComputedStyle(document.documentElement).getPropertyValue("--accent-c").trim() || "#A18F76");
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(x, y, bw, bh, bw / 2) : ctx.rect(x, y, bw, bh);
@@ -1562,13 +1770,17 @@ function drawVisualizer(canvas, barCount, heightScale = 1) {
   }
 }
 
+let vizFrame = 0;
 function animateViz() {
-  if (state.isPlaying) vizPhase += 0.045;
-  if (state.playerOpen) {
+  if (!state.playerOpen || document.hidden || vizFrame) return;
+  const render = () => {
+    if (!state.playerOpen || document.hidden) { vizFrame = 0; return; }
     if (state.playerMode === "vertical") drawVisualizer($("#vtVizCanvas"), 32, 0.95);
     else drawVisualizer($("#hzVizCanvas"), 38, 0.92);
-  }
-  requestAnimationFrame(animateViz);
+    if (state.isPlaying && analyserNode) vizFrame = requestAnimationFrame(render);
+    else vizFrame = 0;
+  };
+  render();
 }
 
 // =========================================================
@@ -1581,6 +1793,22 @@ function openModal(title, html) {
 }
 function closeModal() {
   $("#modalBackdrop").hidden = true;
+}
+
+function showAudioDetails() {
+  if (!state.currentTrack) return toast("Play a track to view audio details.");
+  const streamQuality = state.currentBitrate && /kbps|offline/i.test(state.currentBitrate) ? state.currentBitrate : "Unavailable";
+  const source = state.currentTrack.offline ? "Local file" : state.currentTrack.source === "audius" ? "Audius stream" : state.currentTrack.source === "youtube" ? "YouTube stream" : "JioSaavn stream";
+  openModal("Audio details", `
+    <div class="audio-detail-list">
+      <div class="setting-row"><strong>Source</strong><span>${esc(source)}</span></div>
+      <div class="setting-row"><strong>Stream quality</strong><span>${esc(streamQuality)}</span></div>
+      <div class="setting-row"><strong>Codec</strong><span>Unavailable</span></div>
+      <div class="setting-row"><strong>Sample rate / bit depth</strong><span>Unavailable</span></div>
+      <div class="setting-row"><strong>Output route</strong><span>Not exposed by this player</span></div>
+    </div>
+    <div class="modal-actions"><button class="pill-btn primary-glass compact" id="closeAudioDetails">Done</button></div>`);
+  $("#closeAudioDetails").onclick = closeModal;
 }
 
 function openNewPlaylistModal() {
@@ -1671,10 +1899,12 @@ function openEditProfileModal() {
 audio.addEventListener("play", () => {
   state.isPlaying = true;
   syncPlayStateUI();
+  animateViz();
 });
 audio.addEventListener("pause", () => {
   state.isPlaying = false;
   syncPlayStateUI();
+  animateViz();
 });
 audio.addEventListener("ended", () => {
   if (state.repeat === "one") {
@@ -1938,6 +2168,29 @@ $("#qualitySelect").addEventListener("change", (e) => {
   updateGreeting();
   toast(`Streaming quality: ${state.quality}`);
 });
+$("#vtQualityPill").addEventListener("click", showAudioDetails);
+$("#hzAlbumChip").addEventListener("click", showAudioDetails);
+
+function syncThemeControls() {
+  $("#dynamicThemeToggle").checked = state.dynamicArtworkTheme;
+  $("#themeTransitionSelect").value = state.themeTransition;
+  $("#themeAtmosphereSelect").value = state.themeAtmosphere;
+  $("#glassIntensitySelect").value = state.glassIntensity;
+  $("#reduceMotionToggle").checked = state.reduceMotion;
+}
+
+function updateThemePreference(key, value, message) {
+  state[key] = value;
+  saveState();
+  applyArtworkTheme(state.currentTrack);
+  if (message) toast(message);
+}
+
+$("#dynamicThemeToggle").addEventListener("change", (e) => updateThemePreference("dynamicArtworkTheme", e.target.checked, e.target.checked ? "Artwork theme on" : "Artwork theme off"));
+$("#themeTransitionSelect").addEventListener("change", (e) => updateThemePreference("themeTransition", e.target.value));
+$("#themeAtmosphereSelect").addEventListener("change", (e) => updateThemePreference("themeAtmosphere", e.target.value));
+$("#glassIntensitySelect").addEventListener("change", (e) => updateThemePreference("glassIntensity", e.target.value));
+$("#reduceMotionToggle").addEventListener("change", (e) => updateThemePreference("reduceMotion", e.target.checked, e.target.checked ? "Reduced motion on" : "Reduced motion off"));
 
 $("#modalClose").onclick = closeModal;
 $("#modalBackdrop").addEventListener("click", (e) => {
@@ -1968,9 +2221,16 @@ function boot() {
   loadOfflineTracks();
   positionNavSlider(0, true);
   syncOrientation();
+  syncThemeControls();
+  applyArtworkTheme(state.currentTrack);
   animateViz();
   playLaunchAnimation();
   loadHome();
 }
 
 boot();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && vizFrame) { cancelAnimationFrame(vizFrame); vizFrame = 0; }
+  else animateViz();
+});

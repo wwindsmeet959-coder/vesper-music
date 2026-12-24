@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import com.vesper.music.player.NavTab
 import com.vesper.music.player.UpdateDownloadStatus
 import com.vesper.music.player.VesperViewModel
+import com.vesper.music.player.VesperImageCache
 import com.vesper.music.ui.AuroraBackdrop
 import com.vesper.music.ui.FloatingGlassNavDock
 import com.vesper.music.ui.FloatingGlassTopBar
@@ -70,6 +71,8 @@ import com.vesper.music.ui.ProfileScreen
 import com.vesper.music.ui.SearchScreen
 import com.vesper.music.ui.SplashScreen
 import com.vesper.music.ui.VesperColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val vm: VesperViewModel by viewModels()
@@ -142,6 +145,25 @@ private fun VesperApp(vm: VesperViewModel) {
 
     val avatarLetter = ui.persisted.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val artworkUrl = ui.currentTrack?.imageUrl.takeIf { ui.persisted.dynamicArtworkTheme }
+    var artworkPalette by remember { mutableStateOf<List<Color>?>(null) }
+    LaunchedEffect(artworkUrl) {
+        if (artworkUrl.isNullOrBlank()) {
+            artworkPalette = null
+        } else {
+            val bitmap = VesperImageCache.load(context.applicationContext, artworkUrl)
+            if (bitmap != null) artworkPalette = withContext(Dispatchers.Default) { VesperImageCache.palette(artworkUrl, bitmap) }
+            else artworkPalette = null
+        }
+    }
+    LaunchedEffect(artworkPalette, ui.persisted.dynamicArtworkTheme, ui.persisted.glassIntensity, ui.persisted.themeAtmosphere, ui.persisted.themeTransition, ui.persisted.reduceMotion) {
+        VesperColors.updateArtworkPalette(
+            if (ui.persisted.dynamicArtworkTheme) artworkPalette else null,
+            ui.persisted.glassIntensity,
+            ui.persisted.themeAtmosphere,
+            if (ui.persisted.reduceMotion) "instant" else ui.persisted.themeTransition,
+        )
+    }
 
     var topBarVisible by remember { mutableStateOf(true) }
     LaunchedEffect(ui.activeTab, ui.playerOpen) { topBarVisible = true }
@@ -157,7 +179,7 @@ private fun VesperApp(vm: VesperViewModel) {
 
     Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
         // Artwork-reactive ambient aurora backdrop
-        AuroraBackdrop(trackId = ui.currentTrack?.id, reduceMotion = ui.persisted.reduceMotion)
+        AuroraBackdrop(trackId = ui.currentTrack?.id, artworkPalette = artworkPalette, reduceMotion = ui.persisted.reduceMotion)
 
         // Main active view
         when (ui.activeTab) {
@@ -194,6 +216,10 @@ private fun VesperApp(vm: VesperViewModel) {
                 onHistoryEnabled = vm::setHistoryEnabled,
                 onNotificationLyrics = vm::setNotificationLyrics,
                 onReduceMotion = vm::setReduceMotion,
+                onDynamicTheme = vm::setDynamicArtworkTheme,
+                onThemeTransition = vm::setThemeTransition,
+                onThemeAtmosphere = vm::setThemeAtmosphere,
+                onGlassIntensity = vm::setGlassIntensity,
                 onClearHistory = vm::clearListeningHistory,
                 onUpdateDelay = vm::setAutoUpdateDelay,
                 onCheckUpdates = { vm.checkForUpdate(force = true) },

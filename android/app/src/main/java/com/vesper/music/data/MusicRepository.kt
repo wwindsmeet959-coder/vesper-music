@@ -4,10 +4,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.text.Normalizer
 
-/** Dual-source dynamic music repository combining JioSaavn + Audius + LRCLIB. */
+/** Triple-source dynamic music repository combining JioSaavn + Audius + YouTube + LRCLIB. */
 class MusicRepository(
     val jioSaavn: JioSaavnClient = JioSaavnClient(),
     val audius: AudiusClient = AudiusClient(),
+    val youtube: YouTubeClient = YouTubeClient(),
     val lyrics: LyricsClient = LyricsClient(),
 ) {
     private fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFKD)
@@ -16,18 +17,32 @@ class MusicRepository(
         .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
         .trim()
 
-    private fun mergeDynamic(jio: List<VesperTrack>, aud: List<VesperTrack>, maxTotal: Int = 32): List<VesperTrack> {
+    private fun coreTitle(s: String): String =
+        norm(s.replace(Regex("\\([^)]*\\)|\[[^\]]*\]"), " ").split(" - ").firstOrNull().orEmpty())
+
+    // Lists are priority order: earlier sources win duplicates, later ones fill the gaps
+    // (a song missing from one platform still shows from another).
+    private fun mergeDynamic(lists: List<List<VesperTrack>>, maxTotal: Int = 32): List<VesperTrack> {
         val out = mutableListOf<VesperTrack>()
         val seen = HashSet<String>()
         fun push(t: VesperTrack) {
             if (out.size >= maxTotal) return
+            // YouTube rows carry the channel as "artist", so title+artist dedupe misses the
+            // same song already found on JioSaavn/Audius. Dedupe those by core title + duration.
+            if (t.source == TrackSource.YOUTUBE) {
+                val dup = out.any { e ->
+                    coreTitle(e.title).isNotEmpty() && coreTitle(e.title) == coreTitle(t.title) &&
+                        (e.durationSec == null || t.durationSec == null ||
+                            kotlin.math.abs(e.durationSec - t.durationSec) <= 20)
+                }
+                if (dup) return
+            }
             val primary = t.artist.split(Regex(""",|&|\bfeat\.?\b|\bft\.?\b""", RegexOption.IGNORE_CASE)).firstOrNull().orEmpty()
             val key = "${norm(t.title)}::${norm(primary)}"
             if (!seen.add(t.id) || (key != "::" && !seen.add(key))) return
             out.add(t)
         }
-        jio.forEach(::push)
-        aud.forEach(::push)
+        lists.forEach { list -> list.forEach(::push) }
         return out
     }
 
@@ -103,14 +118,14 @@ class MusicRepository(
                 mood = "GLOBAL",
                 colorStart = 0xFF1D3557,
                 colorEnd = 0xFF457B9D,
-                tracks = mergeDynamic(global, audiusTrend, 12),
+                tracks = mergeDynamic(listOf(global, audiusTrend), 12),
             ),
         )
 
         HomeFeed(
             latest = latest,
-            trending = mergeDynamic(trending, audiusTrend.take(4), 14),
-            global = mergeDynamic(global, audiusTrend.take(8), 14),
+            trending = mergeDynamic(listOf(trending, audiusTrend.take(4)), 14),
+            global = mergeDynamic(listOf(global, audiusTrend.take(8)), 14),
             chill = chill,
             playlists = playlists,
             audiusOnline = audiusTrend.isNotEmpty(),
@@ -120,11 +135,17 @@ class MusicRepository(
     suspend fun search(query: String, limit: Int = 24): SearchResponse = coroutineScope {
         val jioDef = async { runCatching { jioSaavn.searchSongs(query, limit).map { it.toVesper() } }.getOrDefault(emptyList()) }
         val audDef = async { runCatching { audius.searchTracks(query, (limit * 0.65f).toInt().coerceIn(10, 18)) }.getOrDefault(emptyList()) }
-        val merged = mergeDynamic(jioDef.await(), audDef.await(), maxTotal = limit.coerceAtLeast(28))
+        val ytDef = async { runCatching { youtube.searchTracks(query, (limit * 0.65f).toInt().coerceIn(10, 18)) }.getOrDefault(emptyList()) }
+        // Dynamic union, priority JioSaavn -> Audius -> YouTube.
+        val merged = mergeDynamic(
+            listOf(jioDef.await(), audDef.await(), ytDef.await()),
+            maxTotal = limit.coerceAtLeast(28),
+        )
         SearchResponse(
             results = merged,
             jioCount = merged.count { it.source == TrackSource.JIOSAAVN },
             audiusCount = merged.count { it.source == TrackSource.AUDIUS },
+            youtubeCount = merged.count { it.source == TrackSource.YOUTUBE },
         )
     }
 
@@ -133,7 +154,11 @@ class MusicRepository(
             TrackSource.OFFLINE -> track.localUri?.let { it to "Offline" }
             TrackSource.AUDIUS -> {
                 val url = track.streamUrl ?: audius.getStreamUrl(track.id)
-                url to "Audius"
+                url to "Unavailable"
+            }
+            TrackSource.YOUTUBE -> {
+                val (url, kbps) = youtube.resolveStreamUrl(track.id) ?: return null
+                url to (kbps?.let { "$it kbps" } ?: "YouTube")
             }
             TrackSource.JIOSAAVN -> {
                 val q = when (qualityPref) {
@@ -143,16 +168,30 @@ class MusicRepository(
                     else -> JioSaavnClient.Quality.AUTO
                 }
                 val stream = jioSaavn.resolveById(track.id, q) ?: return null
-                stream.url to (stream.bitrateKbps?.let { "$it kbps" } ?: "HD")
+                stream.url to (stream.bitrateKbps?.let { "$it kbps" } ?: "Unavailable")
             }
         }
     }
 
-    suspend fun findAudiusFallback(track: VesperTrack): VesperTrack? {
-        if (track.source != TrackSource.JIOSAAVN) return null
-        return runCatching {
-            val candidates = audius.searchTracks("${track.title} ${track.artist}", 8)
-            val titleWords = norm(track.title).split(' ').filter { it.length > 2 }.toSet()
+    /**
+     * Same song on another platform: Audius first (existing behaviour for JioSaavn failures),
+     * then YouTube, then JioSaavn — whichever the failed track isn't already on. Used when a
+     * stream can't be resolved or playback errors, so one platform missing/breaking a song
+     * doesn't stop it playing.
+     */
+    suspend fun findFallback(track: VesperTrack): VesperTrack? {
+        if (track.source == TrackSource.OFFLINE) return null
+        val query = "${track.title} ${track.artist}"
+        val bySource: List<suspend () -> List<VesperTrack>> = listOf(
+            { if (track.source == TrackSource.AUDIUS) emptyList() else runCatching { audius.searchTracks(query, 8) }.getOrDefault(emptyList()) },
+            { if (track.source == TrackSource.YOUTUBE) emptyList() else runCatching { youtube.searchTracks(query, 8) }.getOrDefault(emptyList()) },
+            {
+                if (track.source == TrackSource.JIOSAAVN) emptyList()
+                else runCatching { jioSaavn.searchSongs(query, 8).map { it.toVesper() } }.getOrDefault(emptyList())
+            },
+        )
+        val titleWords = norm(track.title).split(' ').filter { it.length > 2 }.toSet()
+        fun bestOf(candidates: List<VesperTrack>): VesperTrack? =
             candidates.maxByOrNull { candidate ->
                 val candidateWords = norm(candidate.title).split(' ').toSet()
                 (titleWords intersect candidateWords).size
@@ -160,6 +199,9 @@ class MusicRepository(
                 val candidateWords = norm(candidate.title).split(' ').toSet()
                 titleWords.isNotEmpty() && (titleWords intersect candidateWords).size >= minOf(2, titleWords.size)
             }
-        }.getOrNull()
+        for (candidatesOf in bySource) {
+            bestOf(candidatesOf())?.let { return it }
+        }
+        return null
     }
 }

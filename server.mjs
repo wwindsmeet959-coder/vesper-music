@@ -162,11 +162,255 @@ async function getAudiusTrackById(rawId) {
   return toAudiusTrack(json.data, host);
 }
 
-function mergeTracksDynamic(jioList, audiusList, maxTotal = 32) {
+// ---------------------------------------------------------------- YouTube (InnerTube search + SABR seam)
+// Third dynamic source, same pattern as Audius: search always runs in parallel and its hits fill
+// whatever JioSaavn/Audius don't have. Session values are scraped from youtube.com like YMusic's
+// session bootstrap (clientVersion/visitorData go stale if hardcoded).
+//
+// Playback seam: YouTube's WEB player is SABR-only now (no direct media URLs without the
+// base.js + PO-token stack YMusic runs in QuickJS/C). resolveYouTubeStream() first asks an
+// optional external SABR resolver (VESPER_YT_RESOLVER_URL, e.g. a service built on the extracted
+// YMusic core: GET {base}/stream/{videoId} -> {url, bitrateKbps}), then falls back to a direct
+// InnerTube player response when YouTube returns a plain audio URL for this client/IP. When both
+// fail it returns null and callers fall back to the same song on Audius/JioSaavn.
+let ytSessionCache = { at: 0, apiKey: "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8", clientVersion: "2.20240726.00.00", visitorData: "" };
+const YT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+const ytStreamCache = new Map();
+
+async function getYouTubeSession() {
+  if (ytSessionCache.visitorData && Date.now() - ytSessionCache.at < 30 * 60_000) return ytSessionCache;
+  try {
+    const res = await fetch("https://www.youtube.com/", {
+      headers: { "User-Agent": YT_UA, Accept: "text/html", "Accept-Language": "en-IN,en;q=0.9" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const html = await res.text();
+    const pick = (re) => html.match(re)?.[1] || "";
+    const apiKey = pick(/"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"/);
+    const clientVersion = pick(/"INNERTUBE_CONTEXT_CLIENT_VERSION"\s*:\s*"([^"]+)"/) || pick(/"clientVersion"\s*:\s*"([^"]+)"/);
+    const visitorData = pick(/"VISITOR_DATA"\s*:\s*"([^"]+)"/) || pick(/"visitorData"\s*:\s*"([^"]+)"/);
+    if (visitorData) {
+      ytSessionCache = {
+        at: Date.now(),
+        apiKey: apiKey || ytSessionCache.apiKey,
+        clientVersion: clientVersion || ytSessionCache.clientVersion,
+        visitorData,
+      };
+    }
+  } catch {
+    // Keep last-known session; search still works with the fallback values.
+  }
+  return ytSessionCache;
+}
+
+async function ytPost(endpoint, payload, apiKey, extraHeaders = {}) {
+  const res = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": YT_UA,
+      Origin: "https://www.youtube.com",
+      Referer: "https://www.youtube.com/",
+      ...(apiKey ? { "X-Goog-Api-Key": apiKey } : {}),
+      ...extraHeaders,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function ytRunsText(node) {
+  if (!node) return "";
+  if (typeof node === "string") return node;
+  if (Array.isArray(node.runs)) return node.runs.map((r) => r.text || "").join("");
+  return String(node.simpleText || "");
+}
+
+function ytParseDuration(text) {
+  const parts = String(text || "").split(":").map((p) => Number(p));
+  if (!parts.length || parts.some((n) => !Number.isFinite(n))) return null;
+  return parts.reduce((acc, n) => acc * 60 + n, 0) || null;
+}
+
+function collectYtVideoRenderers(node, out = []) {
+  if (Array.isArray(node)) {
+    for (const v of node) collectYtVideoRenderers(v, out);
+  } else if (node && typeof node === "object") {
+    if (node.videoRenderer && typeof node.videoRenderer === "object") out.push(node.videoRenderer);
+    for (const v of Object.values(node)) collectYtVideoRenderers(v, out);
+  }
+  return out;
+}
+
+function toYouTubeTrack(vr) {
+  const videoId = vr.videoId;
+  if (!videoId) return null;
+  if (vr.isLiveNow) return null;
+  const badges = Array.isArray(vr.badges) ? vr.badges : [];
+  if (badges.some((b) => /live/i.test(ytRunsText(b?.metadataBadgeRenderer?.label) || b?.metadataBadgeRenderer?.style || ""))) return null;
+  const durationSec = ytParseDuration(ytRunsText(vr.lengthText));
+  // Skip streams/jukeboxes/live-length dumps that pollute song search.
+  if (durationSec != null && (durationSec < 30 || durationSec > 1200)) return null;
+  const title = ytRunsText(vr.title).trim();
+  if (!title) return null;
+  return {
+    id: `yt:${videoId}`,
+    title,
+    artist: ytRunsText(vr.ownerText).trim() || "YouTube",
+    album: "YouTube",
+    durationSec,
+    image: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    language: null,
+    year: null,
+    supports320: false,
+    pageUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    source: "youtube",
+  };
+}
+
+async function searchYouTube(query, limit = 14) {
+  const session = await getYouTubeSession();
+  const json = await ytPost(
+    "search",
+    {
+      context: {
+        client: {
+          clientName: "WEB",
+          clientVersion: session.clientVersion,
+          visitorData: session.visitorData,
+          hl: "en",
+          gl: "IN",
+          platform: "DESKTOP",
+        },
+      },
+      query,
+    },
+    session.apiKey,
+    { "X-Youtube-Client-Name": "1", "X-Youtube-Client-Version": session.clientVersion }
+  );
+  const seen = new Set();
+  const out = [];
+  for (const vr of collectYtVideoRenderers(json)) {
+    const track = toYouTubeTrack(vr);
+    if (!track || seen.has(track.id)) continue;
+    seen.add(track.id);
+    out.push(track);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function getYouTubeMeta(videoId) {
+  try {
+    const json = await requestJson(
+      `https://www.youtube.com/oembed?url=${enc(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+      30 * 60_000
+    );
+    return {
+      id: `yt:${videoId}`,
+      title: String(json.title || "YouTube track"),
+      artist: String(json.author_name || "YouTube"),
+      album: "YouTube",
+      durationSec: null,
+      image: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      language: null,
+      year: null,
+      supports320: false,
+      pageUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      source: "youtube",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveYouTubeStream(videoId) {
+  const cached = ytStreamCache.get(videoId);
+  if (cached && Date.now() - cached.at < 15 * 60_000) return cached.value;
+
+  let resolved = null;
+  const resolverBase = String(process.env.VESPER_YT_RESOLVER_URL || "").replace(/\/+$/, "");
+  if (resolverBase) {
+    try {
+      const res = await fetch(`${resolverBase}/stream/${enc(videoId)}`, { signal: AbortSignal.timeout(15_000) });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.url) resolved = { url: String(json.url), bitrateKbps: json.bitrateKbps ?? null };
+      }
+    } catch {
+      // Fall through to direct InnerTube below.
+    }
+  }
+
+  if (!resolved) {
+    const session = await getYouTubeSession();
+    const attempts = [
+      {
+        apiKey: "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
+        ua: "com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_IN; SM-G991B) gzip",
+        client: { clientName: "ANDROID", clientVersion: "19.29.37", androidSdkVersion: 34, deviceMake: "Samsung", deviceModel: "SM-G991B", osName: "Android", osVersion: "14", hl: "en", gl: "IN" },
+        headers: { "X-Youtube-Client-Name": "3", "X-Youtube-Client-Version": "19.29.37" },
+      },
+      {
+        apiKey: session.apiKey,
+        ua: YT_UA,
+        client: { clientName: "WEB", clientVersion: session.clientVersion, visitorData: session.visitorData, hl: "en", gl: "IN", platform: "DESKTOP" },
+        headers: { "X-Youtube-Client-Name": "1", "X-Youtube-Client-Version": session.clientVersion },
+      },
+    ];
+    for (const attempt of attempts) {
+      try {
+        const res = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${attempt.apiKey}&prettyPrint=false`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "User-Agent": attempt.ua, Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/", "X-Goog-Api-Key": attempt.apiKey, ...attempt.headers },
+          body: JSON.stringify({
+            context: { client: attempt.client },
+            videoId,
+            playbackContext: { contentPlaybackContext: { vis: 0, splay: false } },
+            racyCheckOk: true,
+            contentCheckOk: true,
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const formats = (json?.streamingData?.adaptiveFormats || []).filter(
+          (f) => String(f.mimeType || "").startsWith("audio/") && f.url
+        );
+        if (!formats.length) continue;
+        formats.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        resolved = { url: String(formats[0].url), bitrateKbps: formats[0].bitrate ? Math.round(Number(formats[0].bitrate) / 1000) : null };
+        break;
+      } catch {
+        // Try the next client.
+      }
+    }
+  }
+
+  if (resolved) {
+    ytStreamCache.set(videoId, { at: Date.now(), value: resolved });
+    if (ytStreamCache.size > 200) ytStreamCache.clear();
+  }
+  return resolved;
+}
+
+function mergeTracksDynamic(lists, maxTotal = 32) {
   const out = [];
   const seenKeys = new Set();
   const push = (t) => {
     if (!t || !t.id) return false;
+    // YouTube rows carry the channel as "artist", so title+artist dedupe misses the same song
+    // already found on JioSaavn/Audius. Dedupe those by core title + close duration instead.
+    if (t.source === "youtube") {
+      const dup = out.some((e) => {
+        const sameTitle = coreTitle(e.title) && coreTitle(e.title) === coreTitle(t.title);
+        const durClose = !e.durationSec || !t.durationSec || Math.abs(e.durationSec - t.durationSec) <= 20;
+        return sameTitle && durClose;
+      });
+      if (dup) return false;
+    }
     const key = `${norm(t.title)}::${norm(String(t.artist || "").split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0])}`;
     if (seenKeys.has(t.id) || (key !== "::" && seenKeys.has(key))) return false;
     seenKeys.add(t.id);
@@ -174,9 +418,14 @@ function mergeTracksDynamic(jioList, audiusList, maxTotal = 32) {
     out.push(t);
     return true;
   };
-  // Prioritize JioSaavn matches first, then seamlessly fill with unique Audius tracks
-  for (const t of jioList) if (out.length < maxTotal) push(t);
-  for (const t of audiusList) if (out.length < maxTotal) push(t);
+  // Lists are priority order: earlier sources win duplicates, later ones fill the gaps
+  // (e.g. a song missing from JioSaavn still shows from Audius or YouTube).
+  for (const list of lists) {
+    for (const t of list || []) {
+      if (out.length >= maxTotal) return out;
+      push(t);
+    }
+  }
   return out;
 }
 
@@ -286,7 +535,37 @@ async function resolveBest(want, quality) {
       if (score != null && (!best || score > best.score)) best = { track: t, score };
     }
   }
-  if (!best) return null;
+  if (!best) {
+    // Dynamic fallback: no confident JioSaavn match — try YouTube. Its "artist" is the upload
+    // channel and the real artist usually sits in the title, so the strict scoreMatch artist
+    // rule can't apply; title + duration agreement is the guard instead.
+    try {
+      const wantCore = coreTitle(want.title);
+      const ytTracks = await searchYouTube(`${want.title} ${want.artist}`, 10);
+      let ytBest = null;
+      for (const t of ytTracks) {
+        const candCore = coreTitle(t.title);
+        const titleHit = wantCore && (candCore === wantCore || norm(t.title).includes(wantCore));
+        if (!titleHit) continue;
+        let score = 55;
+        if (want.durationSec && t.durationSec) {
+          const delta = Math.abs(want.durationSec - t.durationSec);
+          if (delta > 20) continue;
+          score += delta <= 5 ? 10 : delta <= 12 ? 4 : -5;
+        }
+        if (!ytBest || score > ytBest.score) ytBest = { track: t, score };
+      }
+      if (ytBest) {
+        const resolved = await resolveYouTubeStream(ytBest.track.id.slice("yt:".length));
+        if (resolved) {
+          return { track: ytBest.track, url: resolved.url, bitrateKbps: resolved.bitrateKbps, score: ytBest.score, source: "youtube" };
+        }
+      }
+    } catch {
+      // No YouTube fallback available; fall through to no-match.
+    }
+    return null;
+  }
   const details = (await getSongDetails(best.track.id)) ?? null;
   let track = best.track;
   if (details) {
@@ -411,8 +690,8 @@ async function getHomeFeed() {
   ]);
   const data = {
     latest: dedupeTracks(latest).slice(0, 12),
-    trending: mergeTracksDynamic(dedupeTracks(trending), audiusTrend.slice(0, 4), 14),
-    global: mergeTracksDynamic(dedupeTracks(globalHits), audiusTrend.slice(0, 8), 14),
+    trending: mergeTracksDynamic([dedupeTracks(trending), audiusTrend.slice(0, 4)], 14),
+    global: mergeTracksDynamic([dedupeTracks(globalHits), audiusTrend.slice(0, 8)], 14),
     chill: dedupeTracks(chill).slice(0, 10),
     audiusTrending: audiusTrend.slice(0, 12),
     playlists: [
@@ -454,10 +733,10 @@ async function getHomeFeed() {
         subtitle: "Pop, R&B & worldwide charts",
         mood: "Global",
         gradient: "linear-gradient(135deg, #1d3557 0%, #457b9d 50%, #2b2d42 100%)",
-        tracks: mergeTracksDynamic(dedupeTracks(globalHits), audiusTrend, 12),
+        tracks: mergeTracksDynamic([dedupeTracks(globalHits), audiusTrend], 12),
       },
     ],
-    sources: { jiosaavn: true, audius: audiusTrend.length > 0 },
+    sources: { jiosaavn: true, audius: audiusTrend.length > 0, youtube: true },
     updatedAt: new Date().toISOString(),
   };
   homeCache = { at: Date.now(), data };
@@ -529,18 +808,23 @@ const server = http.createServer(async (req, res) => {
       const q = url.searchParams.get("q") || "";
       if (!q.trim()) return sendJson(res, 400, { error: "q is required" });
       const n = Number(url.searchParams.get("n") || 28);
-      const [jioRes, audiusRes] = await Promise.allSettled([
+      const [jioRes, audiusRes, ytRes] = await Promise.allSettled([
         searchSongs(q, n).then((rows) => rows.map(publicTrack)),
         searchAudius(q, Math.min(18, Math.max(10, Math.round(n * 0.6)))),
+        searchYouTube(q, Math.min(18, Math.max(10, Math.round(n * 0.6)))),
       ]);
       const jioTracks = jioRes.status === "fulfilled" ? jioRes.value : [];
       const audiusTracks = audiusRes.status === "fulfilled" ? audiusRes.value : [];
-      const merged = mergeTracksDynamic(jioTracks, audiusTracks, Math.max(n, 28));
+      const youtubeTracks = ytRes.status === "fulfilled" ? ytRes.value : [];
+      // Dynamic union, priority JioSaavn -> Audius -> YouTube: a song gets deduped to the
+      // first source that has it, and any source missing it is filled by the next ones.
+      const merged = mergeTracksDynamic([jioTracks, audiusTracks, youtubeTracks], Math.max(n, 28));
       return sendJson(res, 200, {
         results: merged,
         sources: {
-          jiosaavn: merged.filter((t) => t.source !== "audius").length,
+          jiosaavn: merged.filter((t) => t.source === "jiosaavn").length,
           audius: merged.filter((t) => t.source === "audius").length,
+          youtube: merged.filter((t) => t.source === "youtube").length,
         },
       });
     }
@@ -556,7 +840,14 @@ const server = http.createServer(async (req, res) => {
         const rawId = id.slice("audius:".length);
         const track = await getAudiusTrackById(rawId);
         if (!track || !track.streamUrl) return sendJson(res, 404, { error: "audius track not found" });
-        return sendJson(res, 200, { track, url: track.streamUrl, bitrateKbps: 320, source: "audius" });
+        return sendJson(res, 200, { track, url: track.streamUrl, bitrateKbps: null, source: "audius" });
+      }
+      if (id.startsWith("yt:")) {
+        const videoId = id.slice("yt:".length);
+        const resolved = await resolveYouTubeStream(videoId);
+        if (!resolved) return sendJson(res, 404, { error: "youtube stream unavailable" });
+        const track = await getYouTubeMeta(videoId);
+        return sendJson(res, 200, { track, url: resolved.url, bitrateKbps: resolved.bitrateKbps, source: "youtube" });
       }
       const song = await getSongDetails(id);
       if (!song) return sendJson(res, 404, { error: "song not found" });

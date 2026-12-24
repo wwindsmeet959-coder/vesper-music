@@ -38,6 +38,9 @@ object VesperImageCache {
     private val cache = object : LruCache<String, Bitmap>(maxKb.coerceAtLeast(8192)) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
+    private val paletteCache = object : LinkedHashMap<String, List<Color>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Color>>?): Boolean = size > 128
+    }
 
     suspend fun load(context: Context, url: String): Bitmap? = withContext(Dispatchers.IO) {
         cache.get(url)?.let { return@withContext it }
@@ -73,37 +76,53 @@ object VesperImageCache {
     private fun String.sha256(): String = MessageDigest.getInstance("SHA-256")
         .digest(toByteArray()).joinToString("") { "%02x".format(it) }
 
-    fun palette(bitmap: Bitmap): List<Color> {
-        val bins = IntArray(12)
-        val satTotals = FloatArray(12)
-        val valueTotals = FloatArray(12)
-        val xStep = (bitmap.width / 32).coerceAtLeast(1)
-        val yStep = (bitmap.height / 32).coerceAtLeast(1)
-        var y = 0
-        while (y < bitmap.height) {
-            var x = 0
-            while (x < bitmap.width) {
+    fun palette(key: String, bitmap: Bitmap): List<Color> = synchronized(paletteCache) {
+        paletteCache[key]?.let { return@synchronized it }
+        data class Bin(var count: Int = 0, var hue: Float = 0f, var saturation: Float = 0f, var value: Float = 0f)
+        val bins = Array(24) { Bin() }
+        val xStep = (bitmap.width / 40).coerceAtLeast(1)
+        val yStep = (bitmap.height / 40).coerceAtLeast(1)
+        val xInset = (bitmap.width * 0.05f).toInt()
+        val yInset = (bitmap.height * 0.05f).toInt()
+        val hsv = FloatArray(3)
+        var y = yInset
+        while (y < bitmap.height - yInset) {
+            var x = xInset
+            while (x < bitmap.width - xInset) {
                 val pixel = bitmap.getPixel(x, y)
-                val hsv = FloatArray(3)
                 NativeColor.colorToHSV(pixel, hsv)
-                if (NativeColor.alpha(pixel) > 160 && hsv[1] > 0.22f && hsv[2] in 0.14f..0.92f) {
-                    val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
-                    bins[bucket]++
-                    satTotals[bucket] += hsv[1]
-                    valueTotals[bucket] += hsv[2]
+                if (NativeColor.alpha(pixel) > 160 && hsv[1] > 0.2f && hsv[2] in 0.12f..0.93f) {
+                    val bin = bins[(hsv[0] / 15f).toInt().coerceIn(0, 23)]
+                    bin.count++
+                    bin.hue += hsv[0]
+                    bin.saturation += hsv[1]
+                    bin.value += hsv[2]
                 }
                 x += xStep
             }
             y += yStep
         }
-        val dominant = bins.indices.maxByOrNull { bins[it] } ?: 0
-        val saturation = if (bins[dominant] == 0) 0.56f else (satTotals[dominant] / bins[dominant]).coerceIn(0.42f, 0.82f)
-        val value = if (bins[dominant] == 0) 0.70f else (valueTotals[dominant] / bins[dominant]).coerceIn(0.52f, 0.78f)
-        val hue = dominant * 30f
-        return listOf(hue, (hue + 38f) % 360f, (hue + 322f) % 360f).mapIndexed { index, nextHue ->
-            val hsv = floatArrayOf(nextHue, (saturation - index * 0.08f).coerceAtLeast(0.35f), (value - index * 0.06f).coerceAtLeast(0.42f))
-            Color(NativeColor.HSVToColor(hsv))
+        val ranked = bins.filter { it.count > 0 }.sortedByDescending { it.count }
+        if (ranked.isEmpty()) return@synchronized VesperColors.DefaultPalette
+        val chosen = mutableListOf(ranked.first())
+        ranked.drop(1).forEach { bin ->
+            if (chosen.size < 3 && chosen.all { prior ->
+                    val a = prior.hue / prior.count
+                    val b = bin.hue / bin.count
+                    val diff = kotlin.math.abs(a - b)
+                    minOf(diff, 360f - diff) > 26f
+                }) chosen += bin
         }
+        val firstHue = chosen.first().hue / chosen.first().count
+        val picked = (chosen + List((3 - chosen.size).coerceAtLeast(0)) { ranked.first() }).take(3)
+        val result = picked.mapIndexed { index, bin ->
+            val sampledHue = if (index < chosen.size) bin.hue / bin.count else (firstHue + 42f) % 360f
+            val sat = (bin.saturation / bin.count).coerceIn(0.38f, 0.82f)
+            val value = if (index == 0) 0.74f else if (index == 1) 0.66f else 0.58f
+            Color(NativeColor.HSVToColor(floatArrayOf(sampledHue, sat, value)))
+        }
+        paletteCache[key] = result
+        result
     }
 }
 
@@ -125,7 +144,10 @@ fun VesperArtwork(
         }
         val loaded = VesperImageCache.load(context, url)
         bitmap = loaded?.asImageBitmap()
-        if (loaded != null) onPalette?.invoke(VesperImageCache.palette(loaded))
+        if (loaded != null) {
+            val colors = withContext(Dispatchers.Default) { VesperImageCache.palette(url, loaded) }
+            onPalette?.invoke(colors)
+        }
     }
 
     Box(

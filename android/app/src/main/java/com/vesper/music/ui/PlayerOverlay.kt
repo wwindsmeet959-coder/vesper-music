@@ -3,12 +3,7 @@ package com.vesper.music.ui
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,7 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,10 +80,6 @@ import com.vesper.music.player.RepeatMode as PlayerRepeatMode
 import com.vesper.music.player.VesperArtwork
 import com.vesper.music.player.VesperUiState
 import com.vesper.music.player.VtDrawerMode
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun PlayerOverlay(
@@ -532,7 +523,7 @@ private fun HorizontalPlayerStage(
                                         .padding(horizontal = 12.dp, vertical = 5.dp),
                                 )
                             }
-                            SpectrumVisualizer(ui.isPlaying, bars = 36, modifier = Modifier.fillMaxWidth().height(54.dp))
+                            DecorativeWaveform(ui.isPlaying, bars = 36, modifier = Modifier.fillMaxWidth().height(54.dp))
                             SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction)
                             TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat)
                             AbLoopButton(ui, onCycleAbLoop)
@@ -597,6 +588,7 @@ private fun VerticalPlayerStage(
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
 
     val animDragX by animateFloatAsState(dragX, spring(dampingRatio = 0.72f, stiffness = 320f), label = "cardDrag")
     val cardScale by animateFloatAsState(if (ui.isPlaying) 1f else 0.92f, spring(dampingRatio = 0.68f, stiffness = 260f), label = "cardScale")
@@ -692,15 +684,22 @@ private fun VerticalPlayerStage(
                         }
                         .liquidGlass(cornerRadius = 32.dp, alphaBoost = 1.1f, elevation = 24.dp)
                         .border(1.dp, Brush.sweepGradient(artworkPalette.map { it.copy(alpha = 0.62f) }), RoundedCornerShape(32.dp))
-                        .pointerInput(ui.queue, ui.queueIndex) {
-                            detectHorizontalDragGestures(
+                        .pointerInput(ui.queue, ui.queueIndex, ui.lyrics.found) {
+                            detectDragGestures(
                                 onDragEnd = {
                                     if (dragX < -130f) onNext()
                                     else if (dragX > 130f) onPrev()
+                                    else if (dragY < -130f) onToggleDrawer(VtDrawerMode.LYRICS)
+                                    else if (dragY > 130f) onToggleDrawer(VtDrawerMode.QUEUE)
                                     dragX = 0f
+                                    dragY = 0f
                                 },
-                                onDragCancel = { dragX = 0f },
-                                onHorizontalDrag = { _, delta -> dragX = (dragX + delta).coerceIn(-240f, 240f) },
+                                onDragCancel = { dragX = 0f; dragY = 0f },
+                                onDrag = { change, delta ->
+                                    change.consume()
+                                    if (kotlin.math.abs(delta.x) >= kotlin.math.abs(delta.y)) dragX = (dragX + delta.x).coerceIn(-240f, 240f)
+                                    else dragY = (dragY + delta.y).coerceIn(-240f, 240f)
+                                },
                             )
                         },
                 ) {
@@ -752,7 +751,7 @@ private fun VerticalPlayerStage(
             )
         }
 
-        SpectrumVisualizer(ui.isPlaying, bars = 32, modifier = Modifier.fillMaxWidth().height(34.dp).padding(vertical = 2.dp))
+        DecorativeWaveform(ui.isPlaying, bars = 32, modifier = Modifier.fillMaxWidth().height(34.dp).padding(vertical = 2.dp))
 
         SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, centerBadge = ui.currentBadge)
 
@@ -815,7 +814,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
         }
         Spacer(Modifier.height(7.dp))
         if (ui.lyricsStyle == LyricsStyle.WAVES && ui.isPlaying) {
-            SpectrumVisualizer(true, bars = 24, modifier = Modifier.fillMaxWidth().height(22.dp))
+            DecorativeWaveform(true, bars = 24, modifier = Modifier.fillMaxWidth().height(22.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (ui.lyricsStyle == LyricsStyle.CONSTELLATION) {
@@ -950,6 +949,15 @@ private fun EqPaneContent(
                 }
             }
         }
+        Text(
+            text = when (ui.eqAvailable) {
+                true -> "Using the device audio equalizer"
+                false -> "Equalizer processing is unavailable for this audio session"
+                null -> "Equalizer status is checked when playback starts"
+            },
+            color = VesperColors.TextFaint,
+            fontSize = 10.sp,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { idx, label ->
                 val gain = ui.eqGainsDb.getOrElse(idx) { 0 }
@@ -1042,15 +1050,15 @@ private fun TransportRow(
 }
 
 @Composable
-private fun SpectrumVisualizer(isPlaying: Boolean, bars: Int, modifier: Modifier = Modifier) {
-    val inf = rememberInfiniteTransition(label = "viz")
-    val phase by inf.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "vp")
+private fun DecorativeWaveform(isPlaying: Boolean, bars: Int, modifier: Modifier = Modifier) {
+    // Decorative, static waveform motif. Android does not expose reliable PCM
+    // samples from this playback path, so do not present invented values as a meter.
     Canvas(modifier = modifier) {
         val gap = 4.dp.toPx()
         val bw = (size.width - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val wave = if (isPlaying) 0.25f + 0.72f * abs(sin(phase * 2f + i * 0.44f) * cos(phase - i * 0.2f))
-            else 0.14f + 0.08f * sin(i * 0.6f)
+            val center = (bars - 1) / 2f
+            val wave = (0.22f + 0.58f * (1f - kotlin.math.abs(i - center) / (center + 1f))) * if (isPlaying) 1f else 0.62f
             val bh = (size.height * wave).coerceAtLeast(4.dp.toPx())
             drawRoundRect(
                 brush = Brush.verticalGradient(listOf(VesperColors.Violet, VesperColors.Sky, VesperColors.Pink)),

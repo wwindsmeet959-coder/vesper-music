@@ -56,6 +56,10 @@ fun ProfileScreen(
     onHistoryEnabled: (Boolean) -> Unit,
     onNotificationLyrics: (Boolean) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
+    onDynamicTheme: (Boolean) -> Unit,
+    onThemeTransition: (String) -> Unit,
+    onThemeAtmosphere: (String) -> Unit,
+    onGlassIntensity: (String) -> Unit,
     onClearHistory: () -> Unit,
     onUpdateDelay: (Int) -> Unit,
     onCheckUpdates: () -> Unit,
@@ -293,6 +297,10 @@ fun ProfileScreen(
                 Text("Listening & playback", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 PreferenceRow("Listening history", "Personalize your recents and insights", ui.persisted.historyEnabled, onHistoryEnabled)
                 PreferenceRow("Lyrics in media controls", "Show the current line on supported controls", ui.persisted.showLyricsInNotification, onNotificationLyrics)
+                PreferenceRow("Dynamic artwork theme", "Sample the current cover and tint the app atmosphere", ui.persisted.dynamicArtworkTheme, onDynamicTheme)
+                ThemeChoiceRow("Theme transition", ui.persisted.themeTransition, listOf("smooth", "fast", "instant"), onThemeTransition)
+                ThemeChoiceRow("Atmosphere", ui.persisted.themeAtmosphere, listOf("minimal", "balanced", "immersive"), onThemeAtmosphere)
+                ThemeChoiceRow("Glass intensity", ui.persisted.glassIntensity, listOf("low", "balanced", "high"), onGlassIntensity)
                 PreferenceRow("Reduce motion", "Use calmer artwork and screen transitions", ui.persisted.reduceMotion, onReduceMotion)
                 Text("Automatic update download", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 Text("Downloads the signed APK after the timer. Android still asks before installing it.", color = VesperColors.TextFaint, fontSize = 10.sp)
@@ -353,6 +361,27 @@ private fun PreferenceRow(title: String, detail: String, checked: Boolean, onChe
             Text(detail, color = VesperColors.TextFaint, fontSize = 10.sp)
         }
         Text(if (checked) "ON" else "OFF", color = if (checked) VesperColors.Violet else VesperColors.TextFaint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ThemeChoiceRow(title: String, selected: String, options: List<String>, onSelect: (String) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { option ->
+                val active = selected == option
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (active) VesperColors.Violet.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.045f))
+                        .border(1.dp, if (active) VesperColors.Violet.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .clickable { onSelect(option) }.padding(horizontal = 7.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(option.replaceFirstChar { it.uppercase() }, color = if (active) VesperColors.Violet else VesperColors.TextDim, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 

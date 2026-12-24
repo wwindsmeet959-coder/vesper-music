@@ -1,6 +1,6 @@
 package com.vesper.music.data
 
-enum class TrackSource { JIOSAAVN, AUDIUS, OFFLINE }
+enum class TrackSource { JIOSAAVN, AUDIUS, YOUTUBE, OFFLINE }
 
 data class VesperTrack(
     val id: String,
@@ -51,6 +51,7 @@ data class SearchResponse(
     val results: List<VesperTrack>,
     val jioCount: Int,
     val audiusCount: Int,
+    val youtubeCount: Int = 0,
 )
 
 data class ArtistStat(

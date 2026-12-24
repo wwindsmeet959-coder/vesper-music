@@ -22,6 +22,12 @@ data class VesperPersistedState(
     val lyricsStyle: String = "KARAOKE",
     val showLyricsInNotification: Boolean = true,
     val reduceMotion: Boolean = false,
+    val dynamicArtworkTheme: Boolean = true,
+    val themeTransition: String = "smooth",
+    val themeAtmosphere: String = "balanced",
+    val glassIntensity: String = "balanced",
+    val eqPresetId: String = "flat",
+    val eqGainsDb: List<Int> = listOf(0, 0, 0, 0, 0),
     val historyEnabled: Boolean = true,
     val recentSearches: List<String> = emptyList(),
     val lastQueue: List<VesperTrack> = emptyList(),
@@ -102,6 +108,14 @@ class VesperStore(context: Context) {
                 lyricsStyle = o.optString("lyricsStyle", "KARAOKE"),
                 showLyricsInNotification = o.optBoolean("showLyricsInNotification", true),
                 reduceMotion = o.optBoolean("reduceMotion", false),
+                dynamicArtworkTheme = o.optBoolean("dynamicArtworkTheme", true),
+                themeTransition = o.optString("themeTransition", "smooth").takeIf { it in setOf("smooth", "fast", "instant") } ?: "smooth",
+                themeAtmosphere = o.optString("themeAtmosphere", "balanced").takeIf { it in setOf("minimal", "balanced", "immersive") } ?: "balanced",
+                glassIntensity = o.optString("glassIntensity", "balanced").takeIf { it in setOf("low", "balanced", "high") } ?: "balanced",
+                eqPresetId = o.optString("eqPresetId", "flat").ifBlank { "flat" },
+                eqGainsDb = o.optJSONArray("eqGainsDb")?.let { arr ->
+                    (0 until 5).map { i -> arr.optInt(i, 0).coerceIn(-12, 12) }
+                } ?: listOf(0, 0, 0, 0, 0),
                 historyEnabled = o.optBoolean("historyEnabled", true),
                 recentSearches = (o.optJSONArray("recentSearches")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()).take(10),
                 lastQueue = o.optJSONArray("lastQueue").toTrackList(),
@@ -129,6 +143,12 @@ class VesperStore(context: Context) {
             put("lyricsStyle", state.lyricsStyle)
             put("showLyricsInNotification", state.showLyricsInNotification)
             put("reduceMotion", state.reduceMotion)
+            put("dynamicArtworkTheme", state.dynamicArtworkTheme)
+            put("themeTransition", state.themeTransition)
+            put("themeAtmosphere", state.themeAtmosphere)
+            put("glassIntensity", state.glassIntensity)
+            put("eqPresetId", state.eqPresetId)
+            put("eqGainsDb", JSONArray(state.eqGainsDb.take(5)))
             put("historyEnabled", state.historyEnabled)
             put("recentSearches", JSONArray(state.recentSearches.take(10)))
             put("lastQueue", state.lastQueue.take(100).toJsonArray())
