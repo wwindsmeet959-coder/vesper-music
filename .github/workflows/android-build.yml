@@ -260,7 +260,7 @@ jobs:
         with:
           version: '12.29.0'
       - name: Install Linux package tools
-        run: sudo apt-get update && sudo apt-get install -y libarchive-tools fakeroot build-essential nasm autoconf automake libtool pkg-config meson ninja-build patchelf zlib1g-dev
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools fakeroot build-essential nasm autoconf automake libtool pkg-config meson ninja-build patchelf zlib1g-dev libpulse-dev
       - name: Build YMusic desktop FFmpeg libraries
         working-directory: ffmpeg-build
         run: scripts/build-desktop.sh
