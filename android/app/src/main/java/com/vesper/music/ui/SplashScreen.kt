@@ -32,13 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -46,132 +43,99 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
-/** A short portal-to-signal brand reveal. Tap anywhere to skip. */
+/** Minimal monochrome launch sequence. Compose animations are synchronized to display frames. */
 @Composable
 fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     var started by remember { mutableStateOf(false) }
     val reveal by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(if (reduceMotion) 120 else 760, easing = FastOutSlowInEasing),
-        label = "portalReveal",
+        animationSpec = tween(if (reduceMotion) 120 else 620, easing = FastOutSlowInEasing),
+        label = "markReveal",
     )
-    val logoScale by animateFloatAsState(
-        targetValue = if (started) 1f else 0.52f,
-        animationSpec = tween(if (reduceMotion) 120 else 920, delayMillis = if (reduceMotion) 0 else 220, easing = FastOutSlowInEasing),
-        label = "signalScale",
-    )
-    val wordmarkAlpha by animateFloatAsState(
+    val wordmark by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(if (reduceMotion) 100 else 620, delayMillis = if (reduceMotion) 0 else 680),
+        animationSpec = tween(if (reduceMotion) 100 else 460, delayMillis = if (reduceMotion) 0 else 240),
         label = "wordmarkReveal",
     )
-    val progress by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(if (reduceMotion) 100 else 1500, delayMillis = if (reduceMotion) 0 else 250, easing = FastOutSlowInEasing),
-        label = "loadingTrace",
+    val transition = rememberInfiniteTransition(label = "quietWave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (reduceMotion) 4200 else 2100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavePhase",
     )
-    val loop = rememberInfiniteTransition(label = "signalField")
-    val phase by loop.animateFloat(
-        0f, (2f * PI).toFloat(),
-        infiniteRepeatable(tween(if (reduceMotion) 5000 else 2800, easing = LinearEasing), RepeatMode.Restart),
-        label = "signalPhase",
-    )
+
     LaunchedEffect(Unit) {
         started = true
-        delay(if (reduceMotion) 800 else 2450)
+        delay(if (reduceMotion) 700 else 1900)
         onFinished()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF030407))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onFinished),
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onFinished,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        // Soft, offset light fields give depth without competing with the mark.
-        Box(Modifier.size(300.dp).align(Alignment.Center).blur(78.dp).background(Brush.radialGradient(listOf(Color(0xFF5B36C9).copy(alpha = 0.36f * reveal), Color.Transparent))))
-        Box(Modifier.size(240.dp).align(Alignment.Center).padding(start = 115.dp, top = 130.dp).blur(65.dp).background(Brush.radialGradient(listOf(Color(0xFF0787A8).copy(alpha = 0.28f * reveal), Color.Transparent))))
-
-        Canvas(Modifier.size(340.dp).alpha(reveal)) {
-            val c = center
-            val scale = size.minDimension / 340.dp.toPx()
-            val base = 70.dp.toPx() * scale
-            // Portal rings open at different speeds; the sweep gives a brief lens flare.
-            listOf(1f to 0.20f, 1.42f to 0.13f, 1.92f to 0.075f).forEachIndexed { i, (factor, a) ->
-                val r = base * factor * (0.82f + reveal * 0.18f) + sin(phase + i) * 2.dp.toPx()
-                drawCircle(Color(0xFFC9B9FF).copy(alpha = a * reveal), r, c, style = Stroke(width = (if (i == 0) 1.5f else 1f) * scale))
-            }
-            val rayRadius = 158.dp.toPx() * scale
-            repeat(32) { i ->
-                val angle = i * (2f * PI.toFloat() / 32f) + phase * 0.12f
-                val inner = 98.dp.toPx() * scale
-                val strength = (0.12f + 0.5f * ((sin(phase * 1.7f + i * 0.8f) + 1f) / 2f)) * reveal
-                drawLine(
-                    color = listOf(Color(0xFFBFA9FF), Color(0xFF70DAFF), Color(0xFFFF88D1))[i % 3].copy(alpha = strength),
-                    start = Offset(c.x + cos(angle) * inner, c.y + sin(angle) * inner),
-                    end = Offset(c.x + cos(angle) * rayRadius, c.y + sin(angle) * rayRadius),
-                    strokeWidth = (if (i % 4 == 0) 1.5f else 0.7f) * scale,
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Canvas(Modifier.size(144.dp).scale(0.92f + reveal * 0.08f).alpha(reveal)) {
+                val barWidth = size.width * 0.092f
+                val gap = size.width * 0.073f
+                val total = barWidth * 5 + gap * 4
+                val left = (size.width - total) / 2f
+                val centerY = size.height / 2f
+                repeat(5) { i ->
+                    val wave = if (reduceMotion) 0.86f else 0.62f + 0.38f * ((sin(phase + i * 0.68f) + 1f) / 2f)
+                    val nominal = floatArrayOf(0.38f, 0.64f, 0.94f, 0.66f, 0.4f)[i]
+                    val barHeight = size.height * nominal * wave
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(left + i * (barWidth + gap), centerY - barHeight / 2f),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(barWidth, barWidth),
+                    )
+                }
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.2f * reveal),
+                    radius = size.width * 0.46f,
+                    style = Stroke(width = size.width * 0.008f),
                 )
             }
-            // Bright arc marks the lens opening, then settles into the Vesper orbit.
-            val sweep = 105f + reveal * 235f
-            drawArc(
-                brush = Brush.sweepGradient(listOf(Color.Transparent, Color(0xFF8DEBFF), Color(0xFFE6D7FF), Color(0xFFFF86D4), Color.Transparent), center = c),
-                startAngle = phase * 30f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = Offset(c.x - base * 1.42f, c.y - base * 1.42f),
-                size = Size(base * 2.84f, base * 2.84f),
-                style = Stroke(width = 2.5.dp.toPx() * scale),
+            Spacer(Modifier.height(28.dp))
+            Text(
+                text = "VESPER",
+                color = Color.White.copy(alpha = wordmark),
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 8.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "MUSIC, IN ITS PUREST FORM",
+                color = Color.White.copy(alpha = wordmark * 0.48f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 2.1.sp,
             )
         }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(
-                modifier = Modifier
-                    .size(126.dp)
-                    .scale(logoScale)
-                    .liquidGlass(cornerRadius = 38.dp, alphaBoost = 1.4f, elevation = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(64.dp)) {
-                    val heights = listOf(0.36f, 0.72f, 1f, 0.78f, 0.48f)
-                    val bw = size.width * 0.105f
-                    val gap = (size.width - bw * heights.size) / (heights.size - 1)
-                    heights.forEachIndexed { i, base ->
-                        val pulse = if (reduceMotion) 0.92f else 0.66f + 0.34f * ((sin(phase * 2f + i * 0.8f) + 1f) / 2f)
-                        val h = size.height * base * pulse
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(Color(0xFFF3EFFF), Color(0xFF83E8FF), Color(0xFFD38CFF))),
-                            topLeft = Offset(i * (bw + gap), (size.height - h) / 2f),
-                            size = Size(bw, h),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw, bw),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(25.dp))
-            Text("VESPER", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 7.sp, modifier = Modifier.alpha(wordmarkAlpha))
-            Spacer(Modifier.height(7.dp))
-            Text("SOUND IN A NEW LIGHT", color = Color(0xFFD2D0E4).copy(alpha = wordmarkAlpha * 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.1.sp)
-            Spacer(Modifier.height(28.dp))
-            Box(Modifier.size(width = 112.dp, height = 2.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = progress
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                }.background(Brush.horizontalGradient(listOf(Color(0xFF78E7FF), Color(0xFFC8A6FF), Color(0xFFFF82CE)))))
-            }
-        }
-        Text(
-            "TAP TO ENTER",
-            color = Color.White.copy(alpha = 0.44f),
-            fontSize = 10.sp,
-            letterSpacing = 2.3.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 30.dp),
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 30.dp)
+                .size(width = 40.dp, height = 2.dp)
+                .alpha(wordmark * 0.5f)
+                .background(Color.White, CircleShape),
         )
     }
 }

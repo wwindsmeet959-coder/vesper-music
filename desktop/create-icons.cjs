@@ -5,7 +5,6 @@ const zlib = require("node:zlib");
 const side = 512;
 const pixels = Buffer.alloc(side * side * 4);
 const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
-const blend = (a, b, amount) => a + (b - a) * amount;
 
 function roundedRectDistance(x, y, left, top, right, bottom, radius) {
   const qx = Math.abs(x - (left + right) / 2) - ((right - left) / 2 - radius);
@@ -16,30 +15,18 @@ function roundedRectDistance(x, y, left, top, right, bottom, radius) {
 for (let y = 0; y < side; y++) {
   for (let x = 0; x < side; x++) {
     const i = (y * side + x) * 4;
-    const nx = (x - side / 2) / side;
-    const ny = (y - side / 2) / side;
-    const glow = Math.max(0, 1 - Math.hypot(nx + 0.18, ny + 0.2) * 2.7);
-    let r = blend(5, 43, glow);
-    let g = blend(7, 28, glow);
-    let b = blend(13, 78, glow);
-    const dx = x - side / 2;
-    const dy = y - side / 2;
-    const ring = Math.abs(Math.hypot(dx, dy) - side * 0.34);
-    const ringAlpha = Math.max(0, Math.min(0.35, (2.8 - ring) / 2.8));
-    r = blend(r, 166, ringAlpha);
-    g = blend(g, 209, ringAlpha);
-    b = blend(b, 255, ringAlpha);
-    const heights = [112, 190, 272, 222, 142];
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const heights = [112, 190, 272, 190, 112];
     for (let bar = 0; bar < heights.length; bar++) {
       const centerX = 126 + bar * 66;
       const top = (side - heights[bar]) / 2;
       const distance = roundedRectDistance(x, y, centerX, top, centerX + 36, top + heights[bar], 18);
       if (distance <= 0) {
-        const colors = [[205, 183, 255], [153, 200, 255], [106, 226, 255], [153, 200, 255], [226, 182, 255]][bar];
-        const amount = Math.max(0, Math.min(1, 0.88 - Math.max(0, distance + 1) * 0.02));
-        r = blend(r, colors[0], amount);
-        g = blend(g, colors[1], amount);
-        b = blend(b, colors[2], amount);
+        r = 255;
+        g = 255;
+        b = 255;
       }
     }
     pixels[i] = clamp(r);

@@ -9,9 +9,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -29,13 +32,16 @@ import kotlinx.coroutines.launch
 class VesperPlaybackService : MediaLibraryService() {
     private lateinit var session: MediaLibrarySession
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { VesperStore(this) }
     private val repository by lazy { MusicRepository() }
 
     override fun onCreate() {
         super.onCreate()
         val player = obtainPlayer(this)
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .setMediaButtonPreferences(queueButtons())
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -43,6 +49,7 @@ class VesperPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         if (::session.isInitialized) session.release()
         ioScope.cancel()
+        playbackScope.cancel()
         synchronized(PLAYER_LOCK) {
             sharedPlayer?.release()
             sharedPlayer = null
@@ -51,6 +58,38 @@ class VesperPlaybackService : MediaLibraryService() {
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val defaults = if (controller.isTrusted) {
+                MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+            } else {
+                MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_AND_LIBRARY_COMMANDS
+            }
+            val available = defaults.buildUpon()
+                .add(NEXT_QUEUE_COMMAND)
+                .add(PREVIOUS_QUEUE_COMMAND)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(available)
+                .setMediaButtonPreferences(queueButtons())
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                NEXT_QUEUE_ACTION -> skipQueue(1)
+                PREVIOUS_QUEUE_ACTION -> skipQueue(-1)
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -143,6 +182,42 @@ class VesperPlaybackService : MediaLibraryService() {
         }
     }
 
+    /** The queue lives in Vesper's store, so native media controls can skip without an Activity. */
+    private fun skipQueue(direction: Int) {
+        val saved = store.load()
+        val queue = saved.lastQueue
+        if (queue.isEmpty()) return
+        val currentId = session.player.currentMediaItem?.mediaId
+        val currentIndex = queue.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }
+            ?: saved.lastQueueIndex.coerceIn(queue.indices)
+        if (direction < 0 && session.player.currentPosition > 3_000L) {
+            session.player.seekTo(0L)
+            return
+        }
+        val targetIndex = currentIndex + direction
+        if (targetIndex !in queue.indices) return
+        val target = queue[targetIndex]
+        playbackScope.launch {
+            val resolved = if (target.source == TrackSource.OFFLINE && !target.localUri.isNullOrBlank()) {
+                target.localUri to "Offline"
+            } else {
+                repository.resolveStreamUrl(target, saved.quality)
+            } ?: return@launch
+            val item = mediaItem(target).buildUpon()
+                .setUri(resolved.first)
+                .setMediaMetadata(
+                    mediaItem(target).mediaMetadata.buildUpon()
+                        .setSubtitle(if (target.source == TrackSource.YOUTUBE) "YMusic Audio" else target.source.name)
+                        .build(),
+                )
+                .build()
+            session.player.setMediaItem(item)
+            session.player.prepare()
+            session.player.play()
+            store.save(saved.copy(lastQueueIndex = targetIndex, lastPositionMs = 0L))
+        }
+    }
+
     private fun folder(id: String, title: String): MediaItem = MediaItem.Builder()
         .setMediaId(id)
         .setMediaMetadata(
@@ -211,8 +286,25 @@ class VesperPlaybackService : MediaLibraryService() {
         private const val KEY_SOURCE = "source"
         private const val KEY_LOCAL_URI = "localUri"
         private const val KEY_STREAM_URL = "streamUrl"
+        private const val NEXT_QUEUE_ACTION = "com.vesper.music.action.NEXT_QUEUE_ITEM"
+        private const val PREVIOUS_QUEUE_ACTION = "com.vesper.music.action.PREVIOUS_QUEUE_ITEM"
+        private val NEXT_QUEUE_COMMAND = SessionCommand(NEXT_QUEUE_ACTION, Bundle.EMPTY)
+        private val PREVIOUS_QUEUE_COMMAND = SessionCommand(PREVIOUS_QUEUE_ACTION, Bundle.EMPTY)
         private val PLAYER_LOCK = Any()
         @Volatile private var sharedPlayer: ExoPlayer? = null
+
+        private fun queueButtons() = listOf(
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setDisplayName("Previous")
+                .setSessionCommand(PREVIOUS_QUEUE_COMMAND)
+                .setSlots(intArrayOf(CommandButton.SLOT_BACK))
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setDisplayName("Next")
+                .setSessionCommand(NEXT_QUEUE_COMMAND)
+                .setSlots(intArrayOf(CommandButton.SLOT_FORWARD))
+                .build(),
+        )
 
         fun obtainPlayer(context: Context): ExoPlayer = synchronized(PLAYER_LOCK) {
             sharedPlayer ?: ExoPlayer.Builder(context.applicationContext)

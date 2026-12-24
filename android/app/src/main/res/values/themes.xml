@@ -2,6 +2,6 @@
     <style name="Theme.Vesper" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#FF050609</item>
+        <item name="android:windowBackground">#FF000000</item>
     </style>
 </resources>
