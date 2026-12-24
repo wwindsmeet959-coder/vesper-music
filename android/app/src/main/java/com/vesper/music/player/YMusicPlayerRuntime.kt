@@ -18,6 +18,7 @@ import io.ymusic.player.media3.Media3PlayerAdapter
 import io.ymusic.player.mse.MsePlayer
 import io.ymusic.settings.InMemorySettingsStore
 import kmphttp.KmpHttpClient
+import kmphttp.create
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
