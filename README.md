@@ -2,7 +2,7 @@
 
 Vesper is licensed under the GNU GPL, version 3. See [LICENSE](LICENSE).
 
-A triple-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YMusic Audio** live catalog merging (a song missing from one source still shows from another, and playback falls back to the same song on a working source), **LRCLIB** synced karaoke lyrics, and offline audio storage.
+A triple-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YMusic Audio** live catalog merging, **LRCLIB** synced karaoke lyrics, and offline audio storage.
 
 ## Features
 - **Real Liquid Glass Physics**: Curved prismatic Fresnel rims, zenith top specular highlights, opposite-side bounce reflections, live light-source response (cursor & gyroscope on Web).
@@ -11,7 +11,7 @@ A triple-source music player crafted in **Liquid Glass** with curved-edge Fresne
 - **Orientation-Driven Full Player** (no manual toggle):
   - **Portrait (Vertical)**: Ghost carousel artwork deck, swipe left/right song switching, live single-line lyric pill, visualizer bars, and 5-button glass dock (`Lyrics` · `EQ` · `Speed` · `Timer` · `Queue`).
   - **Landscape (Horizontal)**: Real Liquid Glass Square with **spinning vinyl disc & animated turntable tonearm** on the left; **4-tab frosted panel** (`Lyrics` · `Controls` · `Queue` · `EQ`) on the right (auto-falls back to Controls when lyrics aren't available).
-- **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel. Search results are interleaved by provider so one large catalog response cannot hide the others; provider variants remain selectable. YMusic results are audio-only: Android and web choose audio MIME streams, reject unknown-duration search items, and pass `audioOnly=true` to an optional resolver. Failed YMusic playback falls back to a matching audio track from another music source. The video provider slot is separate and empty; video playback is disabled.
+- **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel. Search results are interleaved by provider so one large catalog response cannot hide the others; provider variants remain selectable. Android routes YMusic selections through the vendored GPL-3.0 YMusic player with audio-only SABR playback and native FFmpeg support. It never substitutes a different provider after a YMusic failure. The video provider slot is separate and empty; video playback is disabled.
 - **Offline Vault**: Import local MP3, M4A, WAV, FLAC, or OGG files (IndexedDB on Web, SAF persisted URIs on Android).
 - **Profile & Streaks**: Big artist poster of your #1 most-listened artist, daily streak counter, 7-day listening pulse chart, Top Artists, Mostly Listened Songs, and editable listener name.
 - **Launch Splash Animation**: Concentric glass rings, orbiting orbs, animated waveform prism, and tap-to-skip.
@@ -47,7 +47,7 @@ pnpm desktop
 The desktop release jobs run on GitHub Actions; Windows and Linux packages are built on their matching hosted runners.
 
 ## Native Android App (`android/`)
-Built with **Kotlin + Jetpack Compose + Media3 ExoPlayer**.
+Built with **Kotlin + Jetpack Compose + Media3**, using the GPL-3.0 YMusic SABR audio engine for YMusic items and ExoPlayer through its local media engine for other sources.
 - Open `android/` in Android Studio or build via CLI:
   ```bash
   cd android

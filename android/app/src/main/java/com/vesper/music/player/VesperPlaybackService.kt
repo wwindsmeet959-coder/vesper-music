@@ -3,12 +3,10 @@ package com.vesper.music.player
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -22,6 +20,7 @@ import com.vesper.music.data.MusicRepository
 import com.vesper.music.data.TrackSource
 import com.vesper.music.data.VesperStore
 import com.vesper.music.data.VesperTrack
+import com.vesper.music.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,8 +50,8 @@ class VesperPlaybackService : MediaLibraryService() {
         ioScope.cancel()
         playbackScope.cancel()
         synchronized(PLAYER_LOCK) {
-            sharedPlayer?.release()
-            sharedPlayer = null
+            sharedRuntime?.close()
+            sharedRuntime = null
         }
         super.onDestroy()
     }
@@ -166,7 +165,9 @@ class VesperPlaybackService : MediaLibraryService() {
                     val resolved = mediaItems.map { item ->
                         if (item.localConfiguration?.uri != null) return@map item
                         val track = knownTracks[item.mediaId] ?: item.mediaMetadata.extras?.toTrack() ?: return@map item
-                        val uri = if (track.source == TrackSource.OFFLINE && !track.localUri.isNullOrBlank()) {
+                        val uri = if (track.source == TrackSource.YOUTUBE) {
+                            null
+                        } else if (track.source == TrackSource.OFFLINE && !track.localUri.isNullOrBlank()) {
                             Uri.parse(track.localUri)
                         } else {
                             repository.resolveStreamUrl(track, saved.quality)?.first?.let(Uri::parse)
@@ -188,7 +189,7 @@ class VesperPlaybackService : MediaLibraryService() {
         val queue = saved.lastQueue
         if (queue.isEmpty()) return
         val currentId = session.player.currentMediaItem?.mediaId
-        val currentIndex = queue.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }
+        val currentIndex = queue.indexOfFirst { it.id == currentId || it.id.removePrefix("yt:") == currentId }.takeIf { it >= 0 }
             ?: saved.lastQueueIndex.coerceIn(queue.indices)
         if (direction < 0 && session.player.currentPosition > 3_000L) {
             session.player.seekTo(0L)
@@ -198,13 +199,15 @@ class VesperPlaybackService : MediaLibraryService() {
         if (targetIndex !in queue.indices) return
         val target = queue[targetIndex]
         playbackScope.launch {
-            val resolved = if (target.source == TrackSource.OFFLINE && !target.localUri.isNullOrBlank()) {
+            val resolved = if (target.source == TrackSource.YOUTUBE) {
+                "" to "YMusic Audio"
+            } else if (target.source == TrackSource.OFFLINE && !target.localUri.isNullOrBlank()) {
                 target.localUri to "Offline"
             } else {
                 repository.resolveStreamUrl(target, saved.quality)
             } ?: return@launch
             val item = mediaItem(target).buildUpon()
-                .setUri(resolved.first)
+                .apply { if (resolved.first.isNotBlank()) setUri(resolved.first) }
                 .setMediaMetadata(
                     mediaItem(target).mediaMetadata.buildUpon()
                         .setSubtitle(if (target.source == TrackSource.YOUTUBE) "YMusic Audio" else target.source.name)
@@ -291,7 +294,7 @@ class VesperPlaybackService : MediaLibraryService() {
         private val NEXT_QUEUE_COMMAND = SessionCommand(NEXT_QUEUE_ACTION, Bundle.EMPTY)
         private val PREVIOUS_QUEUE_COMMAND = SessionCommand(PREVIOUS_QUEUE_ACTION, Bundle.EMPTY)
         private val PLAYER_LOCK = Any()
-        @Volatile private var sharedPlayer: ExoPlayer? = null
+        @Volatile private var sharedRuntime: YMusicPlayerRuntime? = null
 
         private fun queueButtons() = listOf(
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
@@ -306,15 +309,21 @@ class VesperPlaybackService : MediaLibraryService() {
                 .build(),
         )
 
-        fun obtainPlayer(context: Context): ExoPlayer = synchronized(PLAYER_LOCK) {
-            sharedPlayer ?: ExoPlayer.Builder(context.applicationContext)
-                .setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                    true,
-                )
-                .setHandleAudioBecomingNoisy(true)
-                .build()
-                .also { sharedPlayer = it }
+        fun obtainPlayer(context: Context): Player = synchronized(PLAYER_LOCK) {
+            sharedRuntime?.media3Player ?: YMusicPlayerRuntime(context.applicationContext, BuildConfig.VERSION_CODE)
+                .also { sharedRuntime = it }
+                .media3Player
+        }
+
+        fun currentAudioSessionId(): Int = sharedRuntime?.audioSessionId ?: 0
+
+        fun updateNotificationLyric(track: VesperTrack, text: String?) {
+            val subtitle = if (track.source == TrackSource.YOUTUBE || track.album.isBlank()) {
+                track.artist
+            } else {
+                "${track.artist} · ${track.album}"
+            }
+            sharedRuntime?.updateNotificationLyric(track.title, subtitle, text)
         }
     }
 }

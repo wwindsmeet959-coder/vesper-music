@@ -8,6 +8,7 @@ node_modules/
 local.properties
 .gradle/
 android/.gradle/
+android/gradle-engine/
 android/build/
 android/app/build/
 android/captures/

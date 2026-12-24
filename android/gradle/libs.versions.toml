@@ -1,7 +1,7 @@
 # Versions match the proven AETHER (15-music) build in this workspace, so CI resolves the same set.
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.20"
+agp = "9.5.3"
+kotlin = "2.4.21"
 coroutines = "1.11.0"
 composeBom = "2026.06.01"
 activityCompose = "1.13.0"

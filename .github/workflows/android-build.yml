@@ -23,6 +23,29 @@ jobs:
         with:
           java-version: '21'
           distribution: temurin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android platforms and NDK
+        run: sdkmanager "platforms;android-37.0" "platforms;android-37.1" "ndk;28.2.13676358"
+      - uses: actions/checkout@v4
+        with:
+          repository: ymusic-io/ffmpeg-build
+          ref: cb44062ba24d9039fc4f04089711e8bdadbcf302
+          path: ffmpeg-build
+          submodules: recursive
+      - name: Build YMusic FFmpeg libraries for Android ABIs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake libtool pkg-config cmake nasm patchelf
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            ../ffmpeg-build/scripts/build-android.sh "$abi"
+          done
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
         run: |
@@ -47,6 +70,29 @@ jobs:
         with:
           java-version: '21'
           distribution: temurin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android platforms and NDK
+        run: sdkmanager "platforms;android-37.0" "platforms;android-37.1" "ndk;28.2.13676358"
+      - uses: actions/checkout@v4
+        with:
+          repository: ymusic-io/ffmpeg-build
+          ref: cb44062ba24d9039fc4f04089711e8bdadbcf302
+          path: ffmpeg-build
+          submodules: recursive
+      - name: Build YMusic FFmpeg libraries for Android ABIs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake libtool pkg-config cmake nasm patchelf
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            ../ffmpeg-build/scripts/build-android.sh "$abi"
+          done
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Validate signing secrets

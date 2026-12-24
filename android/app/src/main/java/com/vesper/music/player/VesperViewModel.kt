@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.os.Environment
+import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaMetadata
@@ -16,7 +17,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.vesper.music.data.ArtistStat
@@ -119,7 +119,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MusicRepository(lyrics = LyricsClient(app))
     private val store = VesperStore(app)
     private val updateClient = VesperUpdateClient()
-    private val exoPlayer: ExoPlayer = VesperPlaybackService.obtainPlayer(app)
+    private val exoPlayer: Player = VesperPlaybackService.obtainPlayer(app)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var equalizer: Equalizer? = null
@@ -160,8 +160,11 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId ?: return
                 val current = _ui.value
-                if (current.currentTrack?.id == id) return
-                val index = current.queue.indexOfFirst { it.id == id }
+                if (current.currentTrack?.id == id || current.currentTrack?.id?.removePrefix("yt:") == id) return
+                val index = current.queue.indexOfFirst { it.id == id || it.id.removePrefix("yt:") == id }
+                    .takeIf { it >= 0 }
+                    ?: exoPlayer.currentMediaItemIndex.takeIf { it in current.queue.indices }
+                    ?: return
                 val next = current.queue.getOrNull(index) ?: return
                 _ui.update {
                     it.copy(
@@ -344,11 +347,20 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         val track = _ui.value.currentTrack ?: return
         if (exoPlayer.currentMediaItem != null) return
         viewModelScope.launch {
-            val resolved = repo.resolveStreamUrl(track, _ui.value.persisted.quality) ?: return@launch
+            val resolved = if (track.source == TrackSource.YOUTUBE) {
+                "" to "YMusic Audio"
+            } else {
+                repo.resolveStreamUrl(track, _ui.value.persisted.quality)
+            } ?: return@launch
             val (url, badge) = resolved
             val metadata = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
-                .setArtworkUri(track.imageUrl?.let(Uri::parse)).setSubtitle(track.source.name).setIsPlayable(true).build()
-            exoPlayer.setMediaItem(MediaItem.Builder().setMediaId(track.id).setUri(url).setMediaMetadata(metadata).build())
+                .setArtworkUri(track.imageUrl?.let(Uri::parse)).setSubtitle(track.source.name).setIsPlayable(true)
+                .setExtras(trackExtras(track)).build()
+            exoPlayer.setMediaItem(
+                MediaItem.Builder().setMediaId(track.id).setMediaMetadata(metadata)
+                    .apply { if (url.isNotBlank()) setUri(url) }
+                    .build(),
+            )
             exoPlayer.prepare()
             exoPlayer.seekTo(_ui.value.persisted.lastPositionMs)
             _ui.update { it.copy(currentBadge = badge, durationMs = (track.durationSec ?: 0) * 1000L, isPlaying = false) }
@@ -615,12 +627,16 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         viewModelScope.launch {
-            val resolved = repo.resolveStreamUrl(track, st.persisted.quality)
+            val resolved = if (track.source == TrackSource.YOUTUBE) {
+                "" to "YMusic Audio"
+            } else {
+                repo.resolveStreamUrl(track, st.persisted.quality)
+            }
             if (resolved == null) {
                 _ui.update { it.copy(isBuffering = false, isPlaying = false) }
                 showToast(
                     if (track.source == TrackSource.YOUTUBE) {
-                        "YMusic couldn't resolve this audio stream. The YMusic playback engine is required for this result."
+                        "Couldn't prepare this YMusic audio item. Try another YMusic result."
                     } else {
                         "Couldn't stream \"${track.title}\" from ${track.source.name}."
                     },
@@ -631,7 +647,6 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             exoPlayer.setMediaItem(
                 MediaItem.Builder()
                     .setMediaId(track.id)
-                    .setUri(url)
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setTitle(track.title)
@@ -640,8 +655,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                             .setArtworkUri(track.imageUrl?.let(Uri::parse))
                             .setSubtitle(if (track.source == TrackSource.YOUTUBE) "YMusic Audio" else track.source.name)
                             .setIsPlayable(true)
+                            .setExtras(trackExtras(track))
                             .build(),
                     )
+                    .apply { if (url.isNotBlank()) setUri(url) }
                     .build(),
             )
             exoPlayer.prepare()
@@ -722,19 +739,14 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun syncMediaMetadata() {
         val track = _ui.value.currentTrack ?: return
-        val index = exoPlayer.currentMediaItemIndex
-        val item = exoPlayer.currentMediaItem ?: return
         val lyric = if (_ui.value.persisted.showLyricsInNotification) _ui.value.lyrics.lines.getOrNull(_ui.value.activeLyricIndex)?.text else null
-        val metadata = item.mediaMetadata.buildUpon()
-            .setDisplayTitle(track.title)
-            .setTitle(track.title)
-            .setArtist(track.artist)
-            .setAlbumTitle(track.album)
-            .setSubtitle(lyric ?: track.source.name)
-            .setDescription(lyric?.let { "♪ $it" })
-            .setArtworkUri(track.imageUrl?.let(Uri::parse))
-            .build()
-        exoPlayer.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+        VesperPlaybackService.updateNotificationLyric(track, lyric)
+    }
+
+    private fun trackExtras(track: VesperTrack) = Bundle().apply {
+        putString("source", track.source.name)
+        putInt("duration", track.durationSec ?: 0)
+        putString("localUri", track.localUri)
     }
 
     fun seekToFraction(fraction: Float) {
@@ -888,7 +900,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyEqualizer() {
-        val session = exoPlayer.audioSessionId
+        val session = VesperPlaybackService.currentAudioSessionId()
         if (session <= 0) {
             _ui.update { it.copy(eqAvailable = false) }
             return
