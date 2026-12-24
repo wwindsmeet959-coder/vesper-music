@@ -2,7 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
-    alias(libs.plugins.android.application)
+    // AGP is already supplied by the shared buildSrc classpath used by YMusic modules.
+    id("com.android.application")
     alias(libs.plugins.kotlin.compose)
 }
 
