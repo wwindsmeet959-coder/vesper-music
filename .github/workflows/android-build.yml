@@ -139,7 +139,7 @@ jobs:
       - name: Generate Vesper desktop icons
         run: node desktop/create-icons.cjs
       - name: Build Windows installer and portable archive
-        run: pnpm exec electron-builder --win nsis zip --x64 --config.extraMetadata.version=1.1.${{ github.run_number }}
+        run: pnpm exec electron-builder --win nsis zip --x64 --publish never --config.extraMetadata.version=1.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: vesper-desktop-windows
@@ -167,7 +167,7 @@ jobs:
       - name: Generate Vesper desktop icon
         run: node desktop/create-icons.cjs
       - name: Build Debian, Arch, and portable Linux packages
-        run: pnpm exec electron-builder --linux deb pacman AppImage --x64 --config.extraMetadata.version=1.1.${{ github.run_number }}
+        run: pnpm exec electron-builder --linux deb pacman AppImage --x64 --publish never --config.extraMetadata.version=1.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: vesper-desktop-linux

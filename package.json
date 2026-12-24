@@ -38,6 +38,8 @@
     },
     "linux": {
       "icon": "desktop/resources/vesper.png",
+      "desktopName": "Vesper",
+      "syncDesktopName": true,
       "category": "AudioVideo",
       "maintainer": "Vesper Music",
       "description": "Liquid glass music player with streaming, lyrics, and a wide desktop player.",
