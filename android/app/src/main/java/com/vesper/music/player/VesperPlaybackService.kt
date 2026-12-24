@@ -297,12 +297,12 @@ class VesperPlaybackService : MediaLibraryService() {
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
                 .setDisplayName("Previous")
                 .setSessionCommand(PREVIOUS_QUEUE_COMMAND)
-                .setSlots(intArrayOf(CommandButton.SLOT_BACK))
+                .setSlots(CommandButton.SLOT_BACK)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_NEXT)
                 .setDisplayName("Next")
                 .setSessionCommand(NEXT_QUEUE_COMMAND)
-                .setSlots(intArrayOf(CommandButton.SLOT_FORWARD))
+                .setSlots(CommandButton.SLOT_FORWARD)
                 .build(),
         )
 
