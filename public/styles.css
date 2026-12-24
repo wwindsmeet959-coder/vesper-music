@@ -1,8 +1,8 @@
 
 :root{
-  --ink:#070812; --ink2:#0d0f1e; --ivory:#f4efe4; --dim:#a9a58f; --faint:#6f6c5e;
-  --gold:#c9a86a; --gold2:#e8cf9a; --violet:#7c5cff;
-  --a1:#7c5cff; --a2:#c9a86a;
+  --ink:#090807; --ink2:#14110e; --ivory:#f4efe4; --dim:#a9a397; --faint:#716b60;
+  --gold:#c9a86a; --gold2:#e8cf9a; --violet:#b88d56;
+  --a1:#8c6542; --a2:#c9a86a;
   --glass:rgba(255,255,255,.075); --glass2:rgba(255,255,255,.13);
   --line:rgba(244,239,228,.12); --line2:rgba(244,239,228,.22);
   --blur:22px; --glassop:.9;
@@ -14,7 +14,7 @@
 html,body{height:100%}
 body{margin:0;background:#04050b;color:var(--ivory);font-family:var(--sans);overflow:hidden}
 body::before{content:"";position:fixed;inset:0;background:
-  radial-gradient(900px 600px at 15% -10%,rgba(124,92,255,.20),transparent 60%),
+  radial-gradient(900px 600px at 15% -10%,rgba(139,101,66,.18),transparent 60%),
   radial-gradient(900px 700px at 95% 110%,rgba(201,168,106,.14),transparent 60%),
   repeating-linear-gradient(0deg,rgba(255,255,255,.015) 0 1px,transparent 1px 3px);pointer-events:none}
 button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -373,16 +373,58 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
   .hpage{overflow-y:auto;min-height:0}
   #stageH .wave{height:46px}
 }
-html.body.desktop .stage-h,
-html.body.desktop .h-left,
-html.body.desktop .hpanel,
-html.body.desktop .hpage,
-html.body.desktop .stage-h,
-html.body.desktop .h-left,
-html.body.desktop .hpanel{display:block!important}
-html.body.desktop .stage-v{display:none!important}
-html.body.desktop .h-left{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
-html.body.desktop #drawer{display:none!important}
+/* Desktop shell: use the full landscape window instead of a phone-sized canvas. */
+body.desktop{display:block;padding:0;background:#050505;min-width:760px}
+body.desktop::before{background:radial-gradient(1000px 680px at 72% 88%,rgba(147,99,49,.12),transparent 65%),radial-gradient(880px 600px at 22% -20%,rgba(126,92,60,.10),transparent 65%)}
+body.desktop #app{width:100vw;height:100dvh;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;background:#090909}
+body.desktop #aurora{opacity:.45}
+body.desktop #aurora i{filter:blur(110px)}
+body.desktop main{display:block}
+body.desktop header.topbar{position:absolute;left:236px;right:0;top:0;height:78px;padding:14px 34px;border-bottom:1px solid rgba(244,239,228,.08);background:rgba(8,8,8,.78);backdrop-filter:blur(20px)}
+body.desktop #offlineBanner{position:absolute;left:252px;right:24px;top:84px;margin:0;z-index:7}
+body.desktop #offlineBanner.show~.view{top:142px}
+body.desktop .avatar{width:40px;height:40px}
+body.desktop .wordmark{font-size:16px}
+body.desktop .wordmark small{font-size:8px}
+body.desktop .livepill{margin-left:auto}
+body.desktop #app main .view{position:absolute;top:78px;right:0;bottom:0;left:236px;padding:34px clamp(28px,4vw,72px) 120px;max-width:none;transform:none}
+body.desktop .view.on{transform:none}
+body.desktop .view>*{max-width:1440px}
+body.desktop h2.big{font-size:clamp(44px,4vw,66px);line-height:1.02}
+body.desktop .sub{font-size:15px;max-width:760px}
+body.desktop .sec{margin-top:38px}
+body.desktop .sec-h h3{font-size:25px}
+body.desktop .hscroll{margin-left:0;margin-right:0;padding-left:0;padding-right:0;gap:18px}
+body.desktop .card{width:clamp(176px,15vw,230px);border-radius:20px;padding:10px}
+body.desktop .art{border-radius:14px}
+body.desktop .mixes{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:14px}
+body.desktop #view-home #heroSlot{max-width:1040px}
+body.desktop .hero{padding:24px;display:flex;align-items:center;gap:22px;max-width:1040px}
+body.desktop .hero .row{align-items:center}
+body.desktop #navdock{position:absolute;left:20px;top:22px;bottom:22px;right:auto;width:196px;z-index:25;border-radius:25px;padding:76px 10px 12px;display:flex;flex-direction:column;gap:5px;background:rgba(255,255,255,.035)}
+body.desktop #navdock::before{content:"VESPER";position:absolute;top:24px;left:24px;color:var(--ivory);font:700 17px var(--serif);letter-spacing:.30em}
+body.desktop #navdock::after{content:"JIOSAAVN · AUDIUS · YOUR VAULT";position:absolute;top:48px;left:24px;color:var(--faint);font-size:7px;letter-spacing:.12em;white-space:nowrap}
+body.desktop #navdock .lens{left:7px!important;top:var(--desktop-nav-top,76px);bottom:auto;width:calc(100% - 14px);height:50px;border-radius:14px;transition:top .28s ease}
+body.desktop #navdock button{height:50px;flex:none;display:flex;align-items:center;gap:12px;text-align:left;padding:0 14px;font-size:11px;letter-spacing:.10em;border-radius:14px}
+body.desktop #navdock button .ic{margin:0;width:20px;height:20px}
+body.desktop #navdock button .ic svg{width:20px;height:20px}
+body.desktop #miniplayer{left:250px;right:28px;bottom:22px;width:min(560px,calc(100vw - 300px));border-radius:20px;padding:12px 16px;transform:translateY(120%)}
+body.desktop #miniplayer.show{transform:none}
+body.desktop #miniProg{left:264px;right:auto;bottom:22px;width:min(532px,calc(100vw - 328px))}
+body.desktop #player{background:linear-gradient(145deg,rgba(15,13,11,.96),rgba(5,5,5,.98))}
+body.desktop .pl-head{padding:18px 30px 8px}
+body.desktop .pl-body{padding:16px 36px 28px;overflow:hidden}
+body.desktop .stage-h{display:grid!important;grid-template-columns:minmax(340px,38%) minmax(0,1fr);gap:clamp(24px,4vw,64px);height:100%;align-items:stretch;overflow:hidden}
+body.desktop .stage-v{display:none!important}
+body.desktop .h-left{display:flex!important;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:0;padding:8px 0;overflow-y:auto;scrollbar-width:thin}
+body.desktop .h-left .vinylwrap{width:min(38vh,360px);max-width:100%}
+body.desktop .h-left h2{max-width:100%;font-size:clamp(24px,2vw,34px)!important}
+body.desktop .hpanel{display:flex!important;min-height:0;max-height:100%;overflow:hidden;border-radius:28px;padding:clamp(18px,2vw,30px)}
+body.desktop .hpage{display:block!important;min-height:0;overflow-y:auto}
+body.desktop #drawer{display:none!important}
+body.desktop #toast{top:88px}
+body.desktop .kbd-hint{display:block}
+@media(max-height:760px){body.desktop .view{padding-top:22px}body.desktop .sec{margin-top:25px}body.desktop #navdock{bottom:16px}body.desktop .h-left .vinylwrap{width:min(30vh,290px)}}
 .h-actions{display:flex;gap:9px;margin-top:12px}
 .pillbtn{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:99px;border:1px solid var(--line2);font-size:12px;font-weight:700;background:rgba(255,255,255,.05)}
 .pillbtn.on{color:var(--gold2);border-color:rgba(201,168,106,.55)}

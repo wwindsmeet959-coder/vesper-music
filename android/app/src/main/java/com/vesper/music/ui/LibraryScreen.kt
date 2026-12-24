@@ -86,7 +86,7 @@ fun LibraryScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(
-                        text = "Library",
+                        text = "The library",
                         color = VesperColors.Text,
                         fontFamily = VesperFonts.Serif,
                         fontSize = 34.sp,

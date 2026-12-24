@@ -798,7 +798,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (selected) Color(0xFFB8A4FF).copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.14f))
+                        .background(if (selected) VesperColors.Gold.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f))
                         .border(1.dp, if (selected) VesperColors.Violet.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.12f), CircleShape)
                         .clickable { onSelectStyle(style) }
                         .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -818,7 +818,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
             Text("${if (ui.lyricsOffsetMs >= 0) "+" else ""}${ui.lyricsOffsetMs / 1000f}s", color = VesperColors.TextDim, fontSize = 10.sp)
         }
         Spacer(Modifier.height(7.dp))
-        if (ui.lyricsStyle == LyricsStyle.WAVES && ui.isPlaying) {
+        if (ui.lyricsStyle == LyricsStyle.WAVE && ui.isPlaying) {
             DecorativeWaveform(true, bars = 24, modifier = Modifier.fillMaxWidth().height(22.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -826,10 +826,10 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 Canvas(Modifier.fillMaxSize()) {
                     val points = listOf(Offset(.12f, .18f), Offset(.32f, .08f), Offset(.53f, .22f), Offset(.76f, .10f), Offset(.88f, .36f), Offset(.64f, .54f), Offset(.38f, .44f), Offset(.17f, .69f), Offset(.48f, .84f), Offset(.81f, .76f))
                     val links = listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 2, 6 to 7, 7 to 8, 8 to 9, 9 to 5)
-                    links.forEach { (a, b) -> drawLine(Color(0xFF9D8CFF).copy(alpha = 0.22f), Offset(points[a].x * size.width, points[a].y * size.height), Offset(points[b].x * size.width, points[b].y * size.height), strokeWidth = 1.dp.toPx()) }
+                    links.forEach { (a, b) -> drawLine(VesperColors.Gold.copy(alpha = 0.22f), Offset(points[a].x * size.width, points[a].y * size.height), Offset(points[b].x * size.width, points[b].y * size.height), strokeWidth = 1.dp.toPx()) }
                     points.forEachIndexed { idx, point ->
                         val active = ui.activeLyricIndex >= 0 && idx == ui.activeLyricIndex % points.size
-                        drawCircle(if (active) Color(0xFFB8A4FF) else Color.White.copy(alpha = 0.42f), radius = if (active) 3.dp.toPx() else 1.6.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
+                        drawCircle(if (active) VesperColors.Gold2 else Color.White.copy(alpha = 0.42f), radius = if (active) 3.dp.toPx() else 1.6.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
                     }
                 }
             }
@@ -840,23 +840,35 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                         itemsIndexed(ui.lyrics.lines) { idx, line ->
                             val active = idx == ui.activeLyricIndex
                             val activeColor = when (ui.lyricsStyle) {
-                                LyricsStyle.KARAOKE -> VesperColors.Violet
-                                LyricsStyle.WAVES -> VesperColors.Sky
-                                LyricsStyle.CONSTELLATION -> Color(0xFFD9D0FF)
+                                LyricsStyle.VERSE -> VesperColors.Gold2
+                                LyricsStyle.WAVE -> VesperColors.Gold
+                                LyricsStyle.HALO -> VesperColors.Gold2
+                                LyricsStyle.CONSTELLATION -> VesperColors.Gold2
                                 LyricsStyle.MINIMAL -> Color.White
                             }
                             Text(
-                                text = if (active && ui.lyricsStyle == LyricsStyle.WAVES) "♪  ${line.text}" else line.text,
-                                color = if (active) activeColor else Color.White.copy(alpha = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 0.48f else 0.34f),
+                                text = if (active && ui.lyricsStyle == LyricsStyle.WAVE) "♪  ${line.text}" else line.text,
+                                color = if (active) activeColor else Color.White.copy(alpha = when (ui.lyricsStyle) {
+                                    LyricsStyle.HALO -> 0.22f
+                                    LyricsStyle.MINIMAL -> 0.48f
+                                    else -> 0.34f
+                                }),
                                 fontSize = when (ui.lyricsStyle) {
-                                    LyricsStyle.KARAOKE -> if (active) 21.sp else 15.sp
-                                    LyricsStyle.WAVES -> if (active) 22.sp else 15.sp
+                                    LyricsStyle.VERSE -> if (active) 23.sp else 15.sp
+                                    LyricsStyle.WAVE -> if (active) 22.sp else 15.sp
+                                    LyricsStyle.HALO -> if (active) 27.sp else 14.sp
                                     LyricsStyle.CONSTELLATION -> if (active) 20.sp else 14.sp
                                     LyricsStyle.MINIMAL -> if (active) 18.sp else 15.sp
                                 },
+                                fontFamily = if (ui.lyricsStyle == LyricsStyle.VERSE || ui.lyricsStyle == LyricsStyle.HALO) VesperFonts.Serif else VesperFonts.Sans,
                                 fontWeight = if (active && ui.lyricsStyle != LyricsStyle.MINIMAL) FontWeight.Bold else FontWeight.Medium,
-                                textAlign = if (ui.lyricsStyle == LyricsStyle.CONSTELLATION || ui.lyricsStyle == LyricsStyle.WAVES) TextAlign.Center else TextAlign.Start,
-                                modifier = Modifier.fillMaxWidth().scale(if (active && ui.lyricsStyle == LyricsStyle.KARAOKE) 1.02f else 1f).clickable { onSeekSeconds(line.timeSec) }.padding(vertical = 2.dp),
+                                textAlign = if (ui.lyricsStyle in setOf(LyricsStyle.CONSTELLATION, LyricsStyle.WAVE, LyricsStyle.HALO)) TextAlign.Center else TextAlign.Start,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .scale(if (active && ui.lyricsStyle == LyricsStyle.VERSE) 1.02f else 1f)
+                                    .then(if (active && ui.lyricsStyle == LyricsStyle.HALO) Modifier.background(Brush.radialGradient(listOf(VesperColors.Gold.copy(alpha = 0.20f), Color.Transparent))) else Modifier)
+                                    .clickable { onSeekSeconds(line.timeSec) }
+                                    .padding(vertical = if (ui.lyricsStyle == LyricsStyle.HALO) 5.dp else 2.dp),
                             )
                         }
                     }
@@ -864,7 +876,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 !ui.lyrics.plain.isNullOrBlank() -> {
                     val lines = remember(ui.lyrics.plain) { ui.lyrics.plain.lines().filter { it.isNotBlank() } }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                        items(lines) { line -> Text(line, color = Color.White.copy(alpha = 0.82f), fontSize = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 14.sp else 16.sp, textAlign = if (ui.lyricsStyle == LyricsStyle.CONSTELLATION) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()) }
+                        items(lines) { line -> Text(line, color = Color.White.copy(alpha = 0.82f), fontSize = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 14.sp else 16.sp, fontFamily = if (ui.lyricsStyle == LyricsStyle.VERSE || ui.lyricsStyle == LyricsStyle.HALO) VesperFonts.Serif else VesperFonts.Sans, textAlign = if (ui.lyricsStyle in setOf(LyricsStyle.CONSTELLATION, LyricsStyle.HALO, LyricsStyle.WAVE)) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()) }
                     }
                 }
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No lyrics available for this track.", color = VesperColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center) }

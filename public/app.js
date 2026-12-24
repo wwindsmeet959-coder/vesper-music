@@ -265,7 +265,7 @@ function startDemoTrack(t){
 function shiftHue(hexShiftBase){return hexShiftBase}
 async function applyPalette(url){
   const root=document.documentElement.style;
-  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#7c5cff");root.setProperty("--a2","#c9a86a");return}
+  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#8c6542");root.setProperty("--a2","#c9a86a");return}
   try{
     const img=new Image(); img.crossOrigin="anonymous"; img.referrerPolicy="no-referrer";
     await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
@@ -276,7 +276,7 @@ async function applyPalette(url){
     const css=c2=>`rgb(${c2.map(v=>Math.round(v)).join(",")})`;
     root.setProperty("--a1",css(avg));
     root.setProperty("--a2",css([avg[0]*.55+201*.45,avg[1]*.55+168*.45,avg[2]*.55+106*.45]));
-  }catch(e){root.setProperty("--a1","#7c5cff");root.setProperty("--a2","#c9a86a")}
+  }catch(e){root.setProperty("--a1","#8c6542");root.setProperty("--a2","#c9a86a")}
 }
 
 /* ============ track rendering ============ */
@@ -355,9 +355,16 @@ function coreTitle(s){
     .replace(/\b(official|video|lyrics?|full song|audio|4k|8k|hd|music video|song)\b/gi," ")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim().toLowerCase();
 }
-async function playQueue(list,idx,open=false){
+async function playQueue(list,idx,open=false,allowAnchorRepeat=false){
   list=(list||[]).filter(Boolean); if(!list.length)return;
   idx=clamp(idx,0,list.length-1);
+  if(!allowAnchorRepeat){
+    const rotated=[...list.slice(idx),...list.slice(0,idx)];
+    const seen=new Set();
+    list=rotated.filter(t=>{const k=coreTitle(t.title);if(!k)return true;if(seen.has(k))return false;seen.add(k);return true});
+    if(!list.length)return;
+    idx=0;
+  }
   S.queue=list;S.qi=idx;registerTracks(list);
   if(open)$("#player").classList.add("open");
   await loadTrack(list[idx],true);
@@ -463,17 +470,45 @@ function nextTrack(manual=true){
   S.qi=n; loadTrack(S.queue[n],true).then(persistQueue); return true;
 }
 const liveOnly=list=>(list||[]).filter(t=>t&&t.mediaKind!=="video"&&sourceKey(t)!=="youtube");
+const SPECIAL_AUDIO=/\b(instrumental|karaoke|backing track|no vocals?|only[\s-]*vocals?|vocals?[\s-]*only|acapella|a cappella|stems?)\b/i;
+function isSpecialAudio(t){return SPECIAL_AUDIO.test(`${t?.title||""} ${t?.album||""}`)}
+function requestedSpecialAudio(q){return SPECIAL_AUDIO.test(q||"")}
+function filterAudioIntent(list,q=""){
+  if(!requestedSpecialAudio(q))return (list||[]).filter(t=>!isSpecialAudio(t));
+  const terms=String(q).toLowerCase();
+  const wantsInstrumental=/instrumental|karaoke|backing track|no vocals?/.test(terms);
+  const wantsVocalOnly=/only[\s-]*vocals?|vocals?[\s-]*only|acapella|a cappella/.test(terms);
+  return (list||[]).filter(t=>isSpecialAudio(t)&&(!wantsInstrumental||/instrumental|karaoke|backing track|no vocals?/i.test(`${t.title} ${t.album||""}`))&&(!wantsVocalOnly||/only[\s-]*vocals?|vocals?[\s-]*only|acapella|a cappella/i.test(`${t.title} ${t.album||""}`)));
+}
+function radioQueue(seed,candidates){
+  const seedKey=coreTitle(seed?.title), seedArtist=primaryArtist(seed).toLowerCase();
+  const seen=new Set([seedKey]); const byArtist=new Map();
+  for(const t of filterAudioIntent(candidates)){
+    const key=coreTitle(t.title), artist=primaryArtist(t).toLowerCase();
+    if(!key||seen.has(key)||key===seedKey||artist===seedArtist)continue;
+    seen.add(key); if(!byArtist.has(artist))byArtist.set(artist,[]); byArtist.get(artist).push(t);
+  }
+  const artists=[...byArtist.keys()]; const picks=[];
+  while(artists.length&&picks.length<18){
+    const artist=artists.shift(), track=byArtist.get(artist)?.shift();
+    if(track)picks.push(track); if(byArtist.get(artist)?.length)artists.push(artist);
+  }
+  if(!picks.length)return [seed];
+  // Radio has a light recurring anchor every three discoveries, never immediate repeat.
+  const queue=[seed]; picks.forEach((t,i)=>{queue.push(t);if((i+1)%3===0)queue.push(seed)});
+  return queue;
+}
 async function autoplayContinue(){
   if(!P.settings.autoplaySimilar||!S.track)return false;
   toast("Autoplay · finding similar…");
   let list=[];
   if(API&&!S.track.demo){
-    try{const q=`${primaryArtist(S.track)} ${S.track.title}`;const d=await api("/api/search",{q,n:24});list=liveOnly(d.results)}catch(e){}
+    try{const q=`${primaryArtist(S.track)} similar songs`;const d=await api("/api/search",{q,n:32});list=audioList(d.results)}catch(e){}
   }
-  if(!list.length){const pool=[...tasteMix(),...(S.home?.trending||[]),...(S.home?.audiusTrending||[])];list=liveOnly(pool).filter(x=>x.id!==S.track.id)}
-  let seen=new Set(S.queue.map(t=>t.id)); list=list.filter(t=>t&&!seen.has(t.id)).slice(0,12);
-  if(!list.length&&S.track.id)return false;
-  S.queue=[...S.queue,...list]; S.qi=S.queue.length-list.length;
+  const pool=[...list,...tasteMix(),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.audiusTrending||[])];
+  const queue=radioQueue(S.track,pool).filter((t,i)=>i===0||t.id===S.track.id||!S.queue.some(q=>coreTitle(q.title)===coreTitle(t.title)));
+  if(queue.length<2)return false;
+  S.queue=[...S.queue,...queue.slice(1)]; S.qi=S.queue.length-queue.length+1;
   await loadTrack(S.queue[S.qi],true); persistQueue(); return true;
 }
 async function shareTrack(){
@@ -487,11 +522,11 @@ async function startRadio(){
   const t=S.track; if(!t){toast("Play a song first");return}
   const primary=primaryArtist(t)||t.title;
   let list=[];
-  if(API&&!t.demo){try{const d=await api("/api/search",{q:primary,n:24});list=liveOnly(d.results)}catch(e){}}
-  list=list.filter(x=>!(t.id&&x.id===t.id));
-  if(!list.length)list=liveOnly([...tasteMix(),...(S.home?.trending||[])]).filter(x=>!t.id||x.id!==t.id);
-  if(!list.length){toast("No similar tracks found for radio");return}
-  registerTracks(list); playQueue(list,0,true); toast(`Radio · ${primary}`);
+  if(API&&!t.demo){try{const d=await api("/api/search",{q:`${primary} similar artists songs`,n:32});list=audioList(d.results)}catch(e){}}
+  const pool=[...list,...tasteMix(),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.audiusTrending||[])];
+  const queue=radioQueue(t,pool);
+  if(queue.length<2){toast("Not enough different songs for this radio yet");return}
+  registerTracks(queue); playQueue(queue,0,true,true); toast(`Radio · ${primary}`);
 }
 function prevTrack(){
   if(!S.queue.length)return;
@@ -1094,7 +1129,7 @@ async function doSearch(q){
   try{
     if(!API)throw new Error("offline");
     const d=await api("/api/search",{q,n:28});
-    const results=audioList(d.results);
+    const results=filterAudioIntent(audioList(d.results),q);
     S.searchResults=results; S.srcFilter="all"; registerTracks(results);
     const nJ=results.filter(t=>sourceKey(t)==="jiosaavn").length;
     const nA=results.filter(t=>sourceKey(t)==="audius").length;
@@ -1287,7 +1322,9 @@ function setTab(tab){
   $$(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+tab));
   $$("#navdock button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
   const order=["home","search","library","profile"];
-  $("#navLens").style.left=`calc(7px + ${order.indexOf(tab)} * (100% - 14px) / 4)`;
+  if(document.body.classList.contains("desktop")){
+    $("#navLens").style.setProperty("--desktop-nav-top",`${76+order.indexOf(tab)*55}px`);
+  }else $("#navLens").style.left=`calc(7px + ${order.indexOf(tab)} * (100% - 14px) / 4)`;
   if(tab==="profile")renderProfile();
   if(tab==="library")renderLibrary();
   if(tab==="home")renderHomeBits();

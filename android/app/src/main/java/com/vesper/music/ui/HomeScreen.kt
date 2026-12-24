@@ -72,7 +72,7 @@ fun HomeScreen(
         // Editorial opening: eyebrow + serif headline (Classical Glass)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Eyebrow("$greeting · Classical Glass")
+                Eyebrow(greeting)
                 Text(
                     text = "Your music,",
                     color = VesperColors.Text,

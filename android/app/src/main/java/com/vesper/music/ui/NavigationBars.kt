@@ -104,11 +104,11 @@ fun FloatingGlassTopBar(
                     letterSpacing = 4.sp,
                 )
                 Text(
-                    text = "CLASSICAL GLASS",
+                    text = "JIOSAAVN · AUDIUS · YOUR VAULT",
                     color = VesperColors.TextFaint,
                     fontSize = 7.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.8.sp,
+                    letterSpacing = 0.9.sp,
                 )
             }
         }

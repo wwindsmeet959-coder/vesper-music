@@ -30,6 +30,20 @@ class MusicRepository(
     private fun coreTitle(s: String): String =
         norm(s.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ").split(" - ").firstOrNull().orEmpty())
 
+    private val specialAudio = Regex("\\b(instrumental|karaoke|backing track|no vocals?|only[\\s-]*vocals?|vocals?[\\s-]*only|a cappella|acapella)\\b", RegexOption.IGNORE_CASE)
+
+    /** Keep special vocal-free/solo-vocal edits out of normal song discovery. */
+    private fun filterAudioIntent(query: String, tracks: List<VesperTrack>): List<VesperTrack> {
+        val wantsInstrumental = Regex("instrumental|karaoke|backing track|no vocals?", RegexOption.IGNORE_CASE).containsMatchIn(query)
+        val wantsVocalOnly = Regex("only[\\s-]*vocals?|vocals?[\\s-]*only|a cappella|acapella", RegexOption.IGNORE_CASE).containsMatchIn(query)
+        return tracks.filter { track ->
+            val label = "${track.title} ${track.album}"
+            if (!specialAudio.containsMatchIn(label)) true
+            else (wantsInstrumental && Regex("instrumental|karaoke|backing track|no vocals?", RegexOption.IGNORE_CASE).containsMatchIn(label)) ||
+                (wantsVocalOnly && Regex("only[\\s-]*vocals?|vocals?[\\s-]*only|a cappella|acapella", RegexOption.IGNORE_CASE).containsMatchIn(label))
+        }
+    }
+
     // Lists are priority order: earlier sources win duplicates, later ones fill the gaps
     // (a song missing from one platform still shows from another).
     private fun mergeDynamic(lists: List<List<VesperTrack>>, maxTotal: Int = 32): List<VesperTrack> {
@@ -37,6 +51,7 @@ class MusicRepository(
         val seen = HashSet<String>()
         fun push(t: VesperTrack) {
             if (out.size >= maxTotal) return
+            if (specialAudio.containsMatchIn("${t.title} ${t.album}")) return
             // YMusic rows carry the channel as "artist", so title+artist dedupe misses the
             // same song already found on JioSaavn/Audius. Dedupe those by core title + duration.
             if (t.source == TrackSource.YOUTUBE) {
@@ -90,12 +105,12 @@ class MusicRepository(
     )
 
     suspend fun loadHomeFeed(): HomeFeed = coroutineScope {
-        val latestDef = async { runCatching { jioSaavn.searchSongs("latest hindi songs 2025 2026", 14).map { it.toVesper() } }.getOrDefault(emptyList()) }
-        val trendDef = async { runCatching { jioSaavn.searchSongs("top trending songs india", 14).map { it.toVesper() } }.getOrDefault(emptyList()) }
-        val globalDef = async { runCatching { jioSaavn.searchSongs("english pop hits", 12).map { it.toVesper() } }.getOrDefault(emptyList()) }
-        val chillDef = async { runCatching { jioSaavn.searchSongs("late night lofi chill vibes", 12).map { it.toVesper() } }.getOrDefault(emptyList()) }
-        val punjabiDef = async { runCatching { jioSaavn.searchSongs("ap dhillon karan aujla diljit", 12).map { it.toVesper() } }.getOrDefault(emptyList()) }
-        val arijitDef = async { runCatching { jioSaavn.searchSongs("arijit singh best songs", 12).map { it.toVesper() } }.getOrDefault(emptyList()) }
+        val latestDef = async { runCatching { filterAudioIntent("latest hindi songs", jioSaavn.searchSongs("latest hindi songs 2025 2026", 14).map { it.toVesper() }) }.getOrDefault(emptyList()) }
+        val trendDef = async { runCatching { filterAudioIntent("top trending songs", jioSaavn.searchSongs("top trending songs india", 14).map { it.toVesper() }) }.getOrDefault(emptyList()) }
+        val globalDef = async { runCatching { filterAudioIntent("english pop hits", jioSaavn.searchSongs("english pop hits", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
+        val chillDef = async { runCatching { filterAudioIntent("late night chill vibes", jioSaavn.searchSongs("late night lofi chill vibes", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
+        val punjabiDef = async { runCatching { filterAudioIntent("punjabi hits", jioSaavn.searchSongs("ap dhillon karan aujla diljit", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
+        val arijitDef = async { runCatching { filterAudioIntent("arijit singh songs", jioSaavn.searchSongs("arijit singh best songs", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
         val audiusDef = async { runCatching { audius.getTrending(12) }.getOrDefault(emptyList()) }
 
         val latest = latestDef.await().distinctBy { it.id }.take(12)
@@ -171,6 +186,7 @@ class MusicRepository(
                 runCatching { provider.search(query, if (provider.source == TrackSource.JIOSAAVN) limit else perSourceLimit) }
                     .getOrDefault(emptyList())
                     .filter { it.mediaKind == MediaKind.AUDIO }
+                    .let { filterAudioIntent(query, it) }
             }
         }.awaitAll()
         // Dynamic audio-only union. Providers fill gaps according to their registry order.

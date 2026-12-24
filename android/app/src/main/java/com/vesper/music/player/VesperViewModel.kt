@@ -49,7 +49,7 @@ import kotlin.random.Random
 enum class NavTab(val label: String) { HOME("Home"), SEARCH("Search"), LIBRARY("Library"), PROFILE("Profile") }
 enum class RepeatMode { OFF, ALL, ONE }
 enum class HzPanelTab(val label: String) { LYRICS("Lyrics"), CONTROLS("Controls"), QUEUE("Queue"), EQ("EQ") }
-enum class LyricsStyle(val label: String) { KARAOKE("Karaoke"), WAVES("Waves"), CONSTELLATION("Constellation"), MINIMAL("Minimal") }
+enum class LyricsStyle(val label: String) { VERSE("Verse"), WAVE("Wave"), HALO("Halo"), CONSTELLATION("Constellation"), MINIMAL("Minimal") }
 enum class VtDrawerMode { NONE, LYRICS, QUEUE, EQ }
 enum class UpdateDownloadStatus { QUEUED, DOWNLOADING, READY, FAILED }
 
@@ -94,7 +94,7 @@ data class VesperUiState(
     val switchDirection: Int = 0, // +1 next, -1 prev
     val switchSeq: Int = 0,
     val lyrics: LyricsResult = LyricsResult(),
-    val lyricsStyle: LyricsStyle = LyricsStyle.KARAOKE,
+    val lyricsStyle: LyricsStyle = LyricsStyle.VERSE,
     val lyricsOffsetMs: Long = 0L,
     val lyricsLoading: Boolean = false,
     val activeLyricIndex: Int = -1,
@@ -131,7 +131,14 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         queueIndex = initialState.lastQueueIndex.coerceIn(-1, initialState.lastQueue.lastIndex),
         currentTrack = initialState.lastQueue.getOrNull(initialState.lastQueueIndex),
         positionMs = initialState.lastPositionMs,
-        lyricsStyle = runCatching { LyricsStyle.valueOf(initialState.lyricsStyle) }.getOrDefault(LyricsStyle.KARAOKE),
+        lyricsStyle = when (initialState.lyricsStyle.uppercase()) {
+            "KARAOKE", "VERSE" -> LyricsStyle.VERSE
+            "WAVES", "WAVE" -> LyricsStyle.WAVE
+            "HALO" -> LyricsStyle.HALO
+            "CONSTELLATION" -> LyricsStyle.CONSTELLATION
+            "MINIMAL" -> LyricsStyle.MINIMAL
+            else -> LyricsStyle.VERSE
+        },
         lyricsOffsetMs = initialState.lyricsOffsetMs,
         eqPresetId = initialState.eqPresetId,
         eqGainsDb = initialState.eqGainsDb,
@@ -592,11 +599,25 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true) {
         if (tracks.isEmpty()) return
         val safeIdx = index.coerceIn(tracks.indices)
-        val track = tracks[safeIdx]
+        // Search is intentionally cross-provider. The queue starts at the chosen source,
+        // then removes duplicate editions of the same song so Jio/Audius/YMusic matches
+        // do not make it sound like one track is repeating.
+        val rotated = tracks.drop(safeIdx) + tracks.take(safeIdx)
+        val queue = mutableListOf<VesperTrack>()
+        for (candidate in rotated) {
+            val title = candidate.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+            val duplicate = queue.any { existing ->
+                val oldTitle = existing.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+                title.isNotBlank() && title == oldTitle && (candidate.durationSec == null || existing.durationSec == null || kotlin.math.abs(candidate.durationSec - existing.durationSec) <= 20)
+            }
+            if (!duplicate) queue += candidate
+        }
+        if (queue.isEmpty()) return
+        val track = queue.first()
         _ui.update {
             it.copy(
-                queue = tracks,
-                queueIndex = safeIdx,
+                queue = queue,
+                queueIndex = 0,
                 playerOpen = openPlayer || it.playerOpen,
             )
         }

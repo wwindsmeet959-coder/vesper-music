@@ -78,15 +78,15 @@ object VesperColors {
     val Faint = TextFaint
     val Gold = Color(0xFFC9A86A)
     val Gold2 = Color(0xFFE8CF9A)
-    val Violet = Color(0xFFC9A86A)
-    val Sky = Color(0xFF9D8CFF)
-    val Pink = Color(0xFFFF7AA8)
+    val Violet get() = adaptivePalette.getOrElse(0) { Gold }
+    val Sky get() = adaptivePalette.getOrElse(1) { Gold2 }
+    val Pink get() = adaptivePalette.getOrElse(2) { Color(0xFF9B7048) }
     val Emerald = Color(0xFF43E08A)
     val Amber = Color(0xFFE8CF9A)
     val Line = Color(0x1FF4EFE4)
     val Line2 = Color(0x38F4EFE4)
     val InkOnGold = Color(0xFF171207)
-    val DefaultPalette = listOf(Color(0xFF7C5CFF), Color(0xFFC9A86A), Color(0xFF3A2E5C))
+    val DefaultPalette = listOf(Color(0xFFC9A86A), Color(0xFF9B7048), Color(0xFF30251D))
     private var adaptivePalette by mutableStateOf(DefaultPalette)
     private var glassAlphaState by mutableStateOf(0.82f)
     private var atmosphereAlphaState by mutableStateOf(0.72f)
@@ -104,7 +104,7 @@ object VesperColors {
     val TransitionMs get() = transitionMsState
 
     fun paletteFor(@Suppress("UNUSED_PARAMETER") id: String?): Triple<Color, Color, Color> =
-        Triple(DefaultPalette[0], DefaultPalette[1], DefaultPalette[2])
+        Triple(adaptivePalette[0], adaptivePalette[1], adaptivePalette[2])
 }
 
 object VesperFonts {

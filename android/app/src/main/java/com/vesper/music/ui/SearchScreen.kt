@@ -82,7 +82,7 @@ fun SearchScreen(
         item {
             Column {
                 Text(
-                    text = "Discover",
+                    text = "Find a song",
                     color = VesperColors.Text,
                     fontFamily = VesperFonts.Serif,
                     fontSize = 34.sp,
