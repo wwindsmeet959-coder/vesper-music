@@ -321,6 +321,21 @@ fun ProfileScreen(
             }
         }
 
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 24.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Eyebrow("About Vesper")
+                Text(
+                    "A music player with artwork-led glass, five lyric styles, and a private offline vault. Your likes, playlists, streaks, and listening history stay on this device.",
+                    color = VesperColors.TextDim,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+
         item { CreatorFooterCard() }
     }
 

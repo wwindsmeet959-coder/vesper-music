@@ -47,22 +47,15 @@ import com.vesper.music.data.VesperTrack
 import com.vesper.music.player.VesperArtwork
 import com.vesper.music.player.VesperUiState
 
-private val QUICK_CHIPS = listOf(
-    "Arijit Singh",
-    "The Weeknd",
-    "AP Dhillon",
-    "Pritam",
-    "Lofi",
-    "Phonk",
-    "Karan Aujla",
-    "Billie Eilish"
-)
+private val QUICK_CHIPS = listOf("Arijit Singh", "Shreya Ghoshal", "A. R. Rahman", "Taylor Swift", "Ed Sheeran", "KK", "Mohit Chauhan", "Atif Aslam")
 
 private val MOODS = listOf(
-    Triple("Velvet Romance", "Soft & timeless", "romantic hits" to listOf(VesperColors.Gold, VesperColors.Pink)),
-    Triple("Midnight Chill", "Float away", "midnight chill" to listOf(VesperColors.Sky, Color.Transparent)),
-    Triple("High Energy", "Pure adrenaline", "gym workout" to listOf(VesperColors.Emerald, VesperColors.Pink)),
-    Triple("Global Prism", "Worldwide charts", "english pop" to listOf(VesperColors.Violet, VesperColors.Sky)),
+    Triple("Late Night", "lofi chill night", "lofi chill night" to listOf(VesperColors.Violet, VesperColors.Ink2)),
+    Triple("Romance", "romantic hindi songs", "romantic hindi songs" to listOf(VesperColors.Pink, VesperColors.Gold)),
+    Triple("Punjabi Pulse", "punjabi hits", "punjabi hits" to listOf(VesperColors.Sky, VesperColors.Violet)),
+    Triple("Workout", "workout energetic", "workout energetic" to listOf(VesperColors.Emerald, VesperColors.Pink)),
+    Triple("Chill", "chill english pop", "chill english pop" to listOf(VesperColors.Sky, VesperColors.Ink2)),
+    Triple("Old Gold", "old hindi classics", "old hindi classics" to listOf(VesperColors.Gold, VesperColors.Amber)),
 )
 
 @Composable
@@ -138,28 +131,6 @@ fun SearchScreen(
             }
         }
 
-        item {
-            Text("Artists", color = VesperColors.Text, fontFamily = VesperFonts.Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-
-        // Quick search chips
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(QUICK_CHIPS) { chip ->
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.04f))
-                            .border(1.dp, VesperColors.Line, CircleShape)
-                            .clickable { onQueryChange(chip) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Text(chip, color = VesperColors.Text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
         if (ui.searchQuery.isBlank() && ui.persisted.recentSearches.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,6 +150,43 @@ fun SearchScreen(
                                     .clickable { onQueryChange(query) }
                                     .padding(horizontal = 13.dp, vertical = 7.dp),
                             ) { Text(query, color = VesperColors.Text, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Artists", color = VesperColors.Text, fontFamily = VesperFonts.Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(QUICK_CHIPS) { chip ->
+                        Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.04f)).border(1.dp, VesperColors.Line, CircleShape).clickable { onQueryChange(chip) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text(chip, color = VesperColors.Text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Moods", color = VesperColors.Text, fontFamily = VesperFonts.Serif, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                MOODS.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { (title, sub, payload) ->
+                            Box(
+                                modifier = Modifier.weight(1f).height(116.dp).clip(RoundedCornerShape(28.dp))
+                                    .background(Brush.linearGradient(payload.second))
+                                    .border(1.dp, VesperColors.Line, RoundedCornerShape(28.dp))
+                                    .clickable { onQueryChange(payload.first) }.padding(18.dp),
+                                contentAlignment = Alignment.BottomStart,
+                            ) {
+                                Column {
+                                    Text(title, color = VesperColors.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text(sub, color = VesperColors.TextDim, fontSize = 13.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -232,44 +240,6 @@ fun SearchScreen(
                             color = VesperColors.TextDim,
                             fontSize = 12.sp
                         )
-                    }
-                }
-            }
-        } else {
-            item {
-                Text(
-                    text = "Moods",
-                    color = VesperColors.Text,
-                    fontFamily = VesperFonts.Serif,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Black,
-                )
-                Spacer(Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    MOODS.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            pair.forEach { (title, sub, payload) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(116.dp)
-                                        .clip(RoundedCornerShape(28.dp))
-                                        .background(Brush.linearGradient(payload.second))
-                                        .border(1.dp, VesperColors.Line, RoundedCornerShape(28.dp))
-                                        .clickable { onQueryChange(payload.first) }
-                                        .padding(18.dp),
-                                    contentAlignment = Alignment.BottomStart,
-                                ) {
-                                    Column {
-                                        Text(title, color = VesperColors.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                        Text(sub, color = VesperColors.TextDim, fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }

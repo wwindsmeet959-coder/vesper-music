@@ -590,14 +590,15 @@ private fun VerticalPlayerStage(
     val animDragX by animateFloatAsState(dragX, spring(dampingRatio = 0.72f, stiffness = 320f), label = "cardDrag")
     val cardScale by animateFloatAsState(if (ui.isPlaying) 1f else 0.98f, spring(dampingRatio = 0.72f, stiffness = 320f), label = "cardScale")
 
-    Column(
+    Box(modifier = Modifier.fillMaxSize()) {
+      Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Artwork Carousel OR Highly Frosted Roughed Glass Drawer (Lyrics / Queue / EQ)
+      ) {
+        // Keep the artwork in place while the lyric and queue drawer overlays the player.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -605,43 +606,6 @@ private fun VerticalPlayerStage(
             contentAlignment = Alignment.Center,
         ) {
             val artworkSize = minOf(maxWidth * 0.88f, maxHeight * 0.9f)
-            if (ui.vtDrawer != VtDrawerMode.NONE) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 8.dp)
-                        .frostedRoughPanel(cornerRadius = 28.dp)
-                        .padding(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = when (ui.vtDrawer) {
-                                VtDrawerMode.LYRICS -> if (ui.lyrics.synced) "Synced Lyrics" else "Lyrics"
-                                VtDrawerMode.QUEUE -> "Up Next Queue"
-                                VtDrawerMode.EQ -> "Equalizer & FX"
-                                VtDrawerMode.NONE -> ""
-                            },
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        HeaderBtn("×", onCloseDrawer)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        when (ui.vtDrawer) {
-                            VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle, onSetLyricsOffset)
-                            VtDrawerMode.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike, onMoveQueueItem, onRemoveQueueItem, onClearQueue)
-                            VtDrawerMode.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
-                            VtDrawerMode.NONE -> {}
-                        }
-                    }
-                }
-            } else {
                 // Active swipeable artwork card
                 Box(
                     modifier = Modifier
@@ -684,13 +648,12 @@ private fun VerticalPlayerStage(
                         Text("STREAM", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
                     }
                 }
-            }
         }
 
         Spacer(Modifier.height(8.dp))
 
         // Live single-line synced lyric preview pill
-        if (ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() && ui.vtDrawer == VtDrawerMode.NONE) {
+        if (ui.lyrics.synced && ui.lyrics.lines.isNotEmpty()) {
             val line = ui.lyrics.lines.getOrNull(ui.activeLyricIndex.coerceAtLeast(0))?.text.orEmpty()
             if (line.isNotBlank()) {
                 Box(
@@ -776,15 +739,67 @@ private fun VerticalPlayerStage(
                 Text("⏭", color = VesperColors.Gold, fontSize = 17.sp)
             }
         }
+      }
+
+      AnimatedVisibility(
+          visible = ui.vtDrawer != VtDrawerMode.NONE,
+          modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.74f),
+          enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(360)) + fadeIn(),
+          exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(260)) + fadeOut(),
+      ) {
+          Column(
+              modifier = Modifier.fillMaxSize().frostedRoughPanel(cornerRadius = 28.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+          ) {
+              Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 3.dp, bottom = 8.dp).width(42.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.34f)).clickable(onClick = onCloseDrawer))
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Column {
+                      Eyebrow(when (ui.vtDrawer) {
+                          VtDrawerMode.LYRICS -> if (ui.lyrics.synced) "Synced lyrics" else "Track words"
+                          VtDrawerMode.QUEUE -> "Listening session"
+                          VtDrawerMode.EQ -> "Sound shaping"
+                          VtDrawerMode.NONE -> "Player"
+                      }, fontSize = 8)
+                      Text(when (ui.vtDrawer) {
+                          VtDrawerMode.LYRICS -> "Lyrics"
+                          VtDrawerMode.QUEUE -> "Queue"
+                          VtDrawerMode.EQ -> "Equalizer"
+                          VtDrawerMode.NONE -> ""
+                      }, color = Color.White, fontFamily = VesperFonts.Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                  }
+                  if (ui.vtDrawer == VtDrawerMode.QUEUE) {
+                      Text("${ui.queue.size} tracks", color = VesperColors.TextDim, fontSize = 11.sp)
+                  }
+                  HeaderBtn("×", onCloseDrawer)
+              }
+              Spacer(Modifier.height(10.dp))
+              Box(Modifier.weight(1f).fillMaxWidth()) {
+                  when (ui.vtDrawer) {
+                      VtDrawerMode.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle, onSetLyricsOffset)
+                      VtDrawerMode.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike, onMoveQueueItem, onRemoveQueueItem, onClearQueue)
+                      VtDrawerMode.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
+                      VtDrawerMode.NONE -> Unit
+                  }
+              }
+          }
+      }
     }
 }
 
 @Composable
 private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit, onSelectStyle: (LyricsStyle) -> Unit, onSetOffset: (Long) -> Unit) {
     val listState = rememberLazyListState()
-    LaunchedEffect(ui.activeLyricIndex) {
-        if (ui.activeLyricIndex >= 0 && ui.lyrics.synced) {
+    var followLyrics by remember(ui.currentTrack?.id) { mutableStateOf(true) }
+    var autoScrolling by remember(ui.currentTrack?.id) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { moving ->
+            if (moving && !autoScrolling) followLyrics = false
+        }
+    }
+    LaunchedEffect(ui.activeLyricIndex, followLyrics, ui.lyrics.synced) {
+        if (followLyrics && ui.activeLyricIndex >= 0 && ui.lyrics.synced) {
+            autoScrolling = true
             runCatching { listState.animateScrollToItem((ui.activeLyricIndex - 2).coerceAtLeast(0)) }
+            autoScrolling = false
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -803,15 +818,16 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Sync", color = VesperColors.TextFaint, fontSize = 10.sp)
-            Slider(
-                value = ui.lyricsOffsetMs / 1000f,
-                onValueChange = { onSetOffset((it * 1000).toLong()) },
-                valueRange = -5f..5f,
-                modifier = Modifier.weight(1f).height(24.dp),
-            )
-            Text("${if (ui.lyricsOffsetMs >= 0) "+" else ""}${ui.lyricsOffsetMs / 1000f}s", color = VesperColors.TextDim, fontSize = 10.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            LyricsControlChip("−0.5s") { onSetOffset((ui.lyricsOffsetMs - 500).coerceAtLeast(-10_000)) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val offset = ui.lyricsOffsetMs / 1000f
+                Text("SHIFT ${if (offset > 0) "+" else ""}${"%.1f".format(offset)}s", color = VesperColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+            }
+            LyricsControlChip("+0.5s") { onSetOffset((ui.lyricsOffsetMs + 500).coerceAtMost(10_000)) }
+            LyricsControlChip(if (followLyrics) "Following ✓" else "Follow lyrics", active = followLyrics) {
+                followLyrics = !followLyrics
+            }
         }
         Spacer(Modifier.height(7.dp))
         if (ui.lyricsStyle == LyricsStyle.WAVE && ui.isPlaying) {
@@ -831,6 +847,14 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
             }
             when {
                 ui.lyricsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Finding your words…", color = VesperColors.TextDim, fontSize = 13.sp) }
+                ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() && ui.lyricsStyle == LyricsStyle.HALO -> {
+                    val active = ui.activeLyricIndex
+                    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(VesperColors.Gold.copy(alpha = 0.18f), Color.Transparent))), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        ui.lyrics.lines.getOrNull(active - 1)?.let { Text(it.text, color = VesperColors.TextDim.copy(alpha = 0.65f), fontFamily = VesperFonts.Serif, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        Text(ui.lyrics.lines.getOrNull(active)?.text ?: "· · ·", color = Color.White, fontFamily = VesperFonts.Serif, fontSize = 27.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable { ui.lyrics.lines.getOrNull(active)?.let { onSeekSeconds(it.timeSec) } }.padding(vertical = 16.dp))
+                        ui.lyrics.lines.getOrNull(active + 1)?.let { Text(it.text, color = VesperColors.TextDim.copy(alpha = 0.65f), fontFamily = VesperFonts.Serif, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
                 ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() -> {
                     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(if (ui.lyricsStyle == LyricsStyle.MINIMAL) 8.dp else 12.dp), modifier = Modifier.fillMaxSize()) {
                         itemsIndexed(ui.lyrics.lines) { idx, line ->
@@ -863,7 +887,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                                     .fillMaxWidth()
                                     .scale(if (active && ui.lyricsStyle == LyricsStyle.VERSE) 1.02f else 1f)
                                     .then(if (active && ui.lyricsStyle == LyricsStyle.HALO) Modifier.background(Brush.radialGradient(listOf(VesperColors.Gold.copy(alpha = 0.20f), Color.Transparent))) else Modifier)
-                                    .clickable { onSeekSeconds(line.timeSec) }
+                                    .clickable { onSeekSeconds(line.timeSec); followLyrics = true }
                                     .padding(vertical = if (ui.lyricsStyle == LyricsStyle.HALO) 5.dp else 2.dp),
                             )
                         }
@@ -871,13 +895,23 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 }
                 !ui.lyrics.plain.isNullOrBlank() -> {
                     val lines = remember(ui.lyrics.plain) { ui.lyrics.plain.lines().filter { it.isNotBlank() } }
+                    Column(Modifier.fillMaxSize()) {
+                    Text("Unsynced lyrics · timing unavailable", color = VesperColors.TextFaint, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                         items(lines) { line -> Text(line, color = Color.White.copy(alpha = 0.82f), fontSize = if (ui.lyricsStyle == LyricsStyle.MINIMAL) 14.sp else 16.sp, fontFamily = if (ui.lyricsStyle == LyricsStyle.VERSE || ui.lyricsStyle == LyricsStyle.HALO) VesperFonts.Serif else VesperFonts.Sans, textAlign = if (ui.lyricsStyle in setOf(LyricsStyle.CONSTELLATION, LyricsStyle.HALO, LyricsStyle.WAVE)) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()) }
                     }
+                    }
                 }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No lyrics available for this track.", color = VesperColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (ui.lyricsLoading) "Finding the words…" else "No lyrics for this one", color = VesperColors.TextDim, fontFamily = VesperFonts.Serif, fontSize = 18.sp, textAlign = TextAlign.Center) }
             }
         }
+    }
+}
+
+@Composable
+private fun LyricsControlChip(label: String, active: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.clip(CircleShape).background(if (active) VesperColors.Gold.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f)).border(1.dp, if (active) VesperColors.Gold.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.14f), CircleShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Text(label, color = if (active) Color.White else VesperColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -905,7 +939,8 @@ private fun QueuePaneContent(
                 TrackRowItem(
                     track = t,
                     rank = idx + 1,
-                    isPlaying = t.id == ui.currentTrack?.id,
+                    isPlaying = idx == ui.queueIndex,
+                    playCountText = if (idx == ui.queueIndex) "NOW PLAYING" else null,
                     isLiked = t.id in likedIds,
                     onPlay = { onPlayQueue(ui.queue, idx) },
                     onLike = { onToggleLike(t) },

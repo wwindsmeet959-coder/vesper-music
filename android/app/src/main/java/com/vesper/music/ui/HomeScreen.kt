@@ -52,7 +52,12 @@ fun HomeScreen(
     onRefresh: () -> Unit,
 ) {
     val hr = LocalTime.now().hour
-    val greeting = if (hr < 12) "Good morning" else if (hr < 17) "Good afternoon" else "Good evening"
+    val greeting = when {
+        hr < 12 -> "Good morning"
+        hr < 17 -> "Good afternoon"
+        hr < 21 -> "Good evening"
+        else -> "Good night"
+    }
     val likedIds = ui.persisted.likes.map { it.id }.toSet()
     val frequent = ui.persisted.playCounts.values.sortedByDescending { it.first }.take(6)
     val tasteMix = (ui.persisted.likes + frequent.map { it.second } + ui.persisted.recent + ui.homeFeed.latest)
