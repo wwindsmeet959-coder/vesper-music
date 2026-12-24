@@ -107,6 +107,8 @@ data class VesperUiState(
     val updateDownload: UpdateDownloadState? = null,
     val showUpdateDownload: Boolean = false,
     val showWhatsNew: Boolean = false,
+    val currentReleaseName: String = "",
+    val currentReleaseNotes: String = "",
     val showWelcomeGuide: Boolean = false,
 )
 
@@ -260,13 +262,18 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissSplash() {
-        val installedUpdate = _ui.value.persisted.pendingInstallVersionCode in 1..BuildConfig.VERSION_CODE
+        val previous = _ui.value.persisted
+        val installedUpdate = previous.pendingInstallVersionCode in 1..BuildConfig.VERSION_CODE ||
+            (previous.hasSeenIntro && previous.lastLaunchedVersionCode < BuildConfig.VERSION_CODE)
+        val updated = previous.copy(lastLaunchedVersionCode = BuildConfig.VERSION_CODE)
+        store.save(updated)
         _ui.update {
             it.copy(
+                persisted = updated,
                 showSplash = false,
                 showWhatsNew = installedUpdate,
-                showWelcomeGuide = !installedUpdate && !it.persisted.hasSeenIntro,
-                showUpdatePrompt = !installedUpdate && it.persisted.hasSeenIntro && it.availableUpdate != null,
+                showWelcomeGuide = !installedUpdate && !updated.hasSeenIntro,
+                showUpdatePrompt = !installedUpdate && updated.hasSeenIntro && it.availableUpdate != null,
             )
         }
     }
@@ -359,6 +366,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (latest.versionCode <= BuildConfig.VERSION_CODE) {
+                _ui.update { it.copy(currentReleaseName = latest.versionName, currentReleaseNotes = latest.notes) }
                 if (force) showToast("Vesper is up to date")
                 return@launch
             }

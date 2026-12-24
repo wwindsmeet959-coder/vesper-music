@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -389,9 +392,9 @@ private fun VesperApp(vm: VesperViewModel) {
                 containerColor = Color(0xFF14162C),
                 title = { Text("What’s new in Vesper", color = Color.White) },
                 text = {
-                    androidx.compose.foundation.layout.Column {
-                        Text(ui.persisted.pendingInstallVersionName.ifBlank { "Vesper ${BuildConfig.VERSION_NAME}" }, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
-                        val notes = ui.persisted.pendingInstallNotes
+                    androidx.compose.foundation.layout.Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                        Text(ui.persisted.pendingInstallVersionName.ifBlank { ui.currentReleaseName.ifBlank { "Vesper ${BuildConfig.VERSION_NAME}" } }, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
+                        val notes = ui.persisted.pendingInstallNotes.ifBlank { ui.currentReleaseNotes }
                         Text(notes.ifBlank { "Your update is installed. Enjoy the latest Vesper experience." }, color = VesperColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                     }
                 },
