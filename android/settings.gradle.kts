@@ -19,6 +19,8 @@ dependencyResolutionManagement {
 rootProject.name = "vesper-music"
 
 include(":app")
+include(":ymusicDesktop")
+project(":ymusicDesktop").projectDir = file("desktop-ymusic")
 include(":kmpCommon", ":projectCommon")
 include(":kmpHttp:core", ":kmpHttp:json", ":kmpHttp:testing")
 if (providers.gradleProperty("kmpTargets").orNull != "host" || !System.getProperty("os.name").startsWith("Windows")) {

@@ -20,6 +20,11 @@ async function api(path,params){
   if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
   return j;
 }
+async function apiPost(path,body){
+  if(!API)throw new Error("offline");
+  const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j;
+}
 async function connect(){
   for(const base of API_CANDIDATES){
     try{ const r=await fetch(base+"/api/health",{signal:AbortSignal.timeout(2500)}); if(r.ok){API=base;break} }catch(e){}
@@ -122,26 +127,46 @@ const audio=$("#audio"); audio.crossOrigin="anonymous";
    separate means the WebAudio EQ graph on #audio can never silence those streams. */
 const audioPlain=document.createElement("audio"); audioPlain.id="audioPlain"; audioPlain.preload="metadata"; audioPlain.style.display="none"; document.body.appendChild(audioPlain);
 let activeAudio=audio;
+let nativeYMusic=false,ymusicState={positionMs:0,durationMs:0,playing:false,buffering:false,seekable:false};
 function setActiveAudio(el){if(el===activeAudio)return;try{activeAudio.pause()}catch(e){} activeAudio=el}
-function applyVolumes(v=S.volume){const vol=clamp(v,0,1);audio.volume=vol;audioPlain.volume=vol}
+function applyVolumes(v=S.volume){const vol=clamp(v,0,1);audio.volume=vol;audioPlain.volume=vol;if(nativeYMusic)apiPost("/api/ymusic/command",{command:"volume",value:vol}).catch(()=>{})}
 applyVolumes(S.volume);
 /* unified media clock: live <audio> element OR offline demo synth */
 let demo=null; // {track,t,playing}
-function mt(){return demo?demo.t:(activeAudio.currentTime||0)}
-function mdur(){if(demo)return demo.track.durationSec||0;const d=activeAudio.duration;return (isFinite(d)&&d>0)?d:(S.durationOverride||S.track?.durationSec||0)}
-function isPlayingNow(){return demo?demo.playing:!activeAudio.paused}
+function mt(){return demo?demo.t:nativeYMusic?(ymusicState.positionMs||0)/1000:(activeAudio.currentTime||0)}
+function mdur(){if(demo)return demo.track.durationSec||0;if(nativeYMusic)return(ymusicState.durationMs||0)/1000||S.durationOverride||S.track?.durationSec||0;const d=activeAudio.duration;return (isFinite(d)&&d>0)?d:(S.durationOverride||S.track?.durationSec||0)}
+function isPlayingNow(){return demo?demo.playing:nativeYMusic?!!ymusicState.playing:!activeAudio.paused}
+let yMusicPollTimer=null,yMusicEndedHandled=false,yMusicErrorShown="";
+function pollYMusicStatus(){
+  if(yMusicPollTimer)return;
+  yMusicPollTimer=setInterval(async()=>{
+    if(!nativeYMusic||sourceKey(S.track)!=="youtube")return;
+    try{
+      const state=await api("/api/ymusic/status");if(!nativeYMusic)return;
+      ymusicState={...ymusicState,...state};
+      S.buffering=!!state.buffering;
+      if(state.error&&state.error!==yMusicErrorShown){yMusicErrorShown=state.error;toast("YMusic: "+state.error)}
+      if(typeof state.playing==="boolean"&&state.playing!==S.playing)setPlayingUI(state.playing);
+      updateTimes();if($("#player").classList.contains("open")||S.playing)updateLyrics();
+      if(state.ended&&!yMusicEndedHandled){yMusicEndedHandled=true;handleEnded()}
+      if(!state.ended)yMusicEndedHandled=false;
+    }catch(e){/* transient local IPC polling errors recover on the next tick */}
+  },400);
+}
 function setPlayingUI(on){
   document.body.classList.toggle("playing",on); S.playing=on;
   updateTransportButtons();
 }
 async function playMedia(){
   if(demo){ensureDemoAudio(demo.track); if(demoCtx&&demoCtx.state==="suspended")await demoCtx.resume().catch(()=>{}); demo.playing=true; setPlayingUI(true); return}
+  if(nativeYMusic){try{await apiPost("/api/ymusic/command",{command:"play"});setPlayingUI(true)}catch(e){toast(e.message||"YMusic player unavailable")}return}
   try{ if(typeof actx!=="undefined"&&actx&&actx.state==="suspended")actx.resume().catch(()=>{}); await activeAudio.play() }catch(e){toast("Tap play again")}
 }
-function pauseMedia(){ if(demo){demo.playing=false; setPlayingUI(false); persistQueue(); return} activeAudio.pause() }
+function pauseMedia(){ if(demo){demo.playing=false; setPlayingUI(false); persistQueue(); return} if(nativeYMusic){apiPost("/api/ymusic/command",{command:"pause"}).then(()=>setPlayingUI(false)).catch(e=>toast(e.message));return} activeAudio.pause() }
 function seekMedia(sec){
   sec=clamp(+sec||0,0,Math.max(0,mdur()));
   if(demo){demo.t=sec; demoStep=-1; updateTimes(); updateLyrics(true); return}
+  if(nativeYMusic){ymusicState.positionMs=Math.round(sec*1000);apiPost("/api/ymusic/command",{command:"seek",positionMs:ymusicState.positionMs}).catch(e=>toast(e.message));updateTimes();return}
   activeAudio.currentTime=sec; updateTimes();
 }
 function handleEnded(){
@@ -263,9 +288,9 @@ function updateStreak(){
   P.streakCount=P.streakLastDate===y?P.streakCount+1:1; P.streakLastDate=today; save();
 }
 
-/* ============ playback core (JioSaavn · Audius · YMusic with fallbacks) ============ */
+/* ============ playback core (JioSaavn · Audius · native YMusic) ============ */
 let currentObjectUrl=null;
-async function resolveSong(t,allowFallback=true){
+async function resolveSong(t){
   if(t.source==="offline"||t._offline){
     const o=offlineTracks.find(x=>x.id===t.id);if(!o)throw new Error("Offline file missing");
     if(currentObjectUrl){try{URL.revokeObjectURL(currentObjectUrl)}catch(e){}}
@@ -273,16 +298,13 @@ async function resolveSong(t,allowFallback=true){
     return{url:currentObjectUrl,bitrate:null,cors:true,alt:null,source:"offline"};
   }
   const k=sourceKey(t);
+  if(k==="youtube")return{native:true,bitrate:null,cors:false,alt:null,source:"youtube"};
   try{
     const d=await api("/api/song",{id:t.id,quality:P.quality});
     if(!d||!d.url)throw new Error("no playable stream");
     return{url:d.url,bitrate:d.bitrateKbps??null,cors:isSaavnUrl(d.url),alt:null,source:d.source||k};
   }catch(err){
     if(k==="audius"&&t.streamUrl)return{url:t.streamUrl,bitrate:null,cors:false,alt:null,source:"audius"};
-    if(k==="youtube"&&allowFallback){
-      try{const alt=await findAltForYouTube(t);if(alt)return alt}catch(e){}
-      throw new Error("YMusic stream unavailable — no JioSaavn/Audius match found");
-    }
     throw err;
   }
 }
@@ -290,30 +312,6 @@ function coreTitle(s){
   return String(s||"").replace(/\([^)]*\)|\[[^\]]*\]/g," ").split(" - ")[0].split("|")[0]
     .replace(/\b(official|video|lyrics?|full song|audio|4k|8k|hd|music video|song)\b/gi," ")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim().toLowerCase();
-}
-async function findAltForYouTube(t){
-  try{
-    const r1=await api("/api/resolve",{title:t.title,artist:artistOf(t),album:t.album||"",duration:t.durationSec||"",quality:P.quality});
-    if(r1&&r1.url)return{url:r1.url,bitrate:r1.bitrateKbps??null,cors:isSaavnUrl(r1.url),alt:r1.track||null,source:r1.source||sourceKey(r1.track)};
-  }catch(e){}
-  const query=coreTitle(t.title)||String(t.title||"").trim(); if(!query)return null;
-  let results=[];
-  try{const d=await api("/api/search",{q:query,n:16});results=(d.results||[]).filter(x=>x&&x.mediaKind!=="video"&&sourceKey(x)!=="youtube")}catch(e){return null}
-  const want=coreTitle(t.title);
-  const cands=results.filter(x=>{const ct=coreTitle(x.title);return ct&&(ct===want||ct.includes(want)||want.includes(ct))});
-  if(!cands.length)return null;
-  cands.sort((a,b)=>{
-    const da=Math.abs((a.durationSec||0)-(t.durationSec||0))||9999, db=Math.abs((b.durationSec||0)-(t.durationSec||0))||9999;
-    const pa=sourceKey(a)==="jiosaavn"?0:1, pb=sourceKey(b)==="jiosaavn"?0:1;
-    return (pa-pb)||(da-db);
-  });
-  for(const c of cands.slice(0,4)){
-    try{
-      const d=await api("/api/song",{id:c.id,quality:P.quality});
-      if(d&&d.url)return{url:d.url,bitrate:d.bitrateKbps??null,cors:isSaavnUrl(d.url),alt:c,source:c.source||sourceKey(c)};
-    }catch(e){ if(sourceKey(c)==="audius"&&c.streamUrl)return{url:c.streamUrl,bitrate:null,cors:false,alt:c,source:"audius"} }
-  }
-  return null;
 }
 async function playQueue(list,idx,open=false){
   list=(list||[]).filter(Boolean); if(!list.length)return;
@@ -324,6 +322,8 @@ async function playQueue(list,idx,open=false){
   persistQueue();
 }
 async function loadTrack(t,autoplay){
+  if(nativeYMusic&&sourceKey(t)!=="youtube")apiPost("/api/ymusic/command",{command:"stop"}).catch(()=>{});
+  nativeYMusic=false;ymusicState={positionMs:0,durationMs:0,playing:false,buffering:false,seekable:false};
   S.track=t;S.retriedLowQ=false;S.activeLyric=-1;S.lyrics={found:false,synced:false,lines:[],plain:null};S.lyricsLoading=true;
   S.loopA=S.loopB=null;S.streamInfo=null;S.streamUrl="";
   armTick();
@@ -334,6 +334,26 @@ async function loadTrack(t,autoplay){
     recordPlay(t); fetchLyrics(t); applyPalette(null); updatePlayerUI(); return;
   }
   demo=null; stopDemoNodes();
+  if(sourceKey(t)==="youtube"){
+    nativeYMusic=true;
+    try{audio.pause();audioPlain.pause();audio.removeAttribute("src");audioPlain.removeAttribute("src");audio.load();audioPlain.load()}catch(e){}
+    S.streamInfo={native:true,bitrate:null,source:"youtube"};S.bitrate=null;S.durationOverride=t.durationSec||0;
+    applySourceLabels(t,S.streamInfo);applyPalette(t.image);updatePlayerUI();renderLyrics();
+    try{
+      await apiPost("/api/ymusic/command",{command:"load",id:t.id,title:t.title,artist:artistOf(t),artwork:t.image||"",durationMs:t.durationSec?Math.round(t.durationSec*1000):undefined,playWhenReady:!!autoplay});
+      if(S.track!==t)return;
+      await Promise.all([
+        apiPost("/api/ymusic/command",{command:"volume",value:S.volume}),
+        apiPost("/api/ymusic/command",{command:"speed",value:S.speeds[S.speedIdx]||1}),
+      ]);
+      setPlayingUI(!!autoplay);recordPlay(t);fetchLyrics(t);persistQueue();pollYMusicStatus();
+    }catch(error){
+      if(S.track!==t)return;
+      nativeYMusic=false;ymusicState.playing=false;S.lyricsLoading=false;renderLyrics();setPlayingUI(false);
+      toast(`YMusic couldn't start: ${error.message||"native desktop player unavailable"}`);
+    }
+    return;
+  }
   let r=null,lastErr=null,autoRetried=false;
   for(let attempt=0;attempt<2&&!r;attempt++){
     try{r=await resolveSong(t)}
@@ -348,7 +368,7 @@ async function loadTrack(t,autoplay){
   if(S.track!==t)return;
   if(!r){
     S.lyricsLoading=false;renderLyrics();updateLyricPill();setPlayingUI(false);
-    toast(`Couldn't stream “${t.title}” — ${lastErr&&/YMusic|youtube/i.test(String(lastErr.message))?"no JioSaavn/Audius match found, try another result":"tap again or try another song"}`);
+      toast(`Couldn't stream “${t.title}” — ${lastErr?.message||"tap again or try another song"}`);
     return;
   }
   t._alt=r.alt||null; S.streamInfo=r; S.bitrate=r.bitrate; S.durationOverride=(r.alt&&r.alt.durationSec)||t.durationSec||0;
@@ -436,7 +456,7 @@ function prevTrack(){
   S.qi=n; loadTrack(S.queue[n],true).then(persistQueue);
 }
 function seekFrac(f){seekMedia(clamp(f,0,1)*mdur())}
-function cycleSpeed(){S.speedIdx=(S.speedIdx+1)%S.speeds.length;audio.playbackRate=S.speeds[S.speedIdx];audioPlain.playbackRate=S.speeds[S.speedIdx];if(demo)demoStep=-1;toast("Speed "+S.speeds[S.speedIdx]+"×");updateTransportButtons()}
+function cycleSpeed(){S.speedIdx=(S.speedIdx+1)%S.speeds.length;audio.playbackRate=S.speeds[S.speedIdx];audioPlain.playbackRate=S.speeds[S.speedIdx];if(nativeYMusic)apiPost("/api/ymusic/command",{command:"speed",value:S.speeds[S.speedIdx]}).catch(e=>toast(e.message));if(demo)demoStep=-1;toast("Speed "+S.speeds[S.speedIdx]+"×");updateTransportButtons()}
 function cycleRepeat(){S.repeat=S.repeat==="off"?"all":S.repeat==="all"?"one":"off";toast("Repeat "+S.repeat);updateTransportButtons()}
 function toggleShuffle(){S.shuffle=!S.shuffle;toast(S.shuffle?"Shuffle on":"Shuffle off");updateTransportButtons()}
 function cycleSleep(){

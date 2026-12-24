@@ -11,7 +11,7 @@ A triple-source music player crafted in **Liquid Glass** with curved-edge Fresne
 - **Orientation-Driven Full Player** (no manual toggle):
   - **Portrait (Vertical)**: Ghost carousel artwork deck, swipe left/right song switching, live single-line lyric pill, visualizer bars, and 5-button glass dock (`Lyrics` · `EQ` · `Speed` · `Timer` · `Queue`).
   - **Landscape (Horizontal)**: Real Liquid Glass Square with **spinning vinyl disc & animated turntable tonearm** on the left; **4-tab frosted panel** (`Lyrics` · `Controls` · `Queue` · `EQ`) on the right (auto-falls back to Controls when lyrics aren't available).
-- **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel. Search results are interleaved by provider so one large catalog response cannot hide the others; provider variants remain selectable. Android routes YMusic selections through the vendored GPL-3.0 YMusic player with audio-only SABR playback and native FFmpeg support. It never substitutes a different provider after a YMusic failure. The video provider slot is separate and empty; video playback is disabled.
+- **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel. Search results are interleaved by provider so one large catalog response cannot hide the others; provider variants remain selectable. Android, Windows, Debian, and Arch Linux route selected YMusic tracks through the vendored GPL-3.0 YMusic player with audio-only SABR playback and platform-native FFmpeg/QuickJS support. A YMusic failure is reported against that result and never silently substitutes another provider. The video provider slot is separate and empty; video playback is disabled.
 - **Offline Vault**: Import local MP3, M4A, WAV, FLAC, or OGG files (IndexedDB on Web, SAF persisted URIs on Android).
 - **Profile & Streaks**: Big artist poster of your #1 most-listened artist, daily streak counter, 7-day listening pulse chart, Top Artists, Mostly Listened Songs, and editable listener name.
 - **Launch Splash Animation**: Concentric glass rings, orbiting orbs, animated waveform prism, and tap-to-skip.
@@ -26,7 +26,7 @@ node server.mjs
 
 ## Desktop Apps (Windows, Debian, and Arch Linux)
 
-The desktop editions wrap the existing player and local music API in a native window. They use the wide artwork-and-controls player layout at every window shape, and keep the normal streaming, search, lyrics, and library features.
+The desktop editions wrap the existing player and local music API in a native window. They use the wide artwork-and-controls player layout at every window shape, and keep the normal streaming, search, lyrics, and library features. Packaged Windows and Linux builds include the matching JVM runtime and the YMusic native audio engine, so YMusic playback does not depend on an external resolver or system Java installation.
 
 Every push to `main` creates desktop release assets alongside the Android APK:
 
@@ -45,6 +45,10 @@ pnpm desktop
 ```
 
 The desktop release jobs run on GitHub Actions; Windows and Linux packages are built on their matching hosted runners.
+
+### YMusic engine and GPL-3.0
+
+The YMusic playback engine is included in `android/ymusic-engine` under GPL-3.0. Vesper is distributed under GPL-3.0 and the corresponding source is this repository, including the desktop worker under `android/desktop-ymusic`. Windows/Linux release jobs build the engine and its QuickJS/FFmpeg native libraries for the target OS before packaging them with Vesper. The search layer only returns audio track metadata; playback is delegated to that engine.
 
 ## Native Android App (`android/`)
 Built with **Kotlin + Jetpack Compose + Media3**, using the GPL-3.0 YMusic SABR audio engine for YMusic items and ExoPlayer through its local media engine for other sources.

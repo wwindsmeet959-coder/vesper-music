@@ -26,6 +26,13 @@
       "public/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "desktop/ymusic-worker",
+        "to": "ymusic-worker",
+        "filter": ["**/*"]
+      }
+    ],
     "win": {
       "icon": "desktop/resources/vesper.ico",
       "target": ["nsis", "zip"],

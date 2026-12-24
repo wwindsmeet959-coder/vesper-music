@@ -2,6 +2,7 @@
 // Run: node server.mjs (default port 8787, or PORT=xxxx node server.mjs)
 
 import http from "node:http";
+import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,6 +22,67 @@ const HEADERS = {
 const PORT = Number(process.env.PORT || 4321);
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const PUBLIC_DIR = join(ROOT, "public");
+
+// Packaged desktop builds ship the real YMusic JVM player and its platform-native QuickJS/FFmpeg
+// libraries. Browser-only/server-only runs deliberately report unavailable rather than resolving
+// a selected YMusic result through another provider.
+let yMusicProcess = null;
+let yMusicState = { available: false, playing: false, buffering: false, positionMs: 0, durationMs: 0, seekable: false };
+let yMusicBuffer = "";
+function startYMusicWorker() {
+  if (yMusicProcess && yMusicProcess.exitCode === null) return yMusicProcess;
+  const packaged = typeof process.resourcesPath === "string";
+  if (!packaged) throw new Error("The native YMusic player is available in the packaged desktop app.");
+  const workerRoot = join(process.resourcesPath, "ymusic-worker");
+  const java = join(workerRoot, "runtime", "bin", process.platform === "win32" ? "java.exe" : "java");
+  const appDir = join(workerRoot, "app");
+  const appVersion = Number(process.env.VESPER_APP_VERSION_CODE || 1) || 1;
+  const child = spawn(java, [`-Dvesper.appVersionCode=${appVersion}`, "-cp", join(appDir, "lib", "*"), "com.vesper.ymusicdesktop.MainKt"], {
+    cwd: workerRoot,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  yMusicProcess = child;
+  yMusicState = { ...yMusicState, available: true, workerStarting: true, error: null };
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    yMusicBuffer += chunk;
+    const lines = yMusicBuffer.split(/\r?\n/);
+    yMusicBuffer = lines.pop() || "";
+    for (const line of lines) {
+      try {
+        const event = JSON.parse(line);
+        if (event.event === "progress") yMusicState = { ...yMusicState, ...event, workerStarting: false };
+        else if (event.event === "status") yMusicState = { ...yMusicState, ...event, workerStarting: false };
+        else if (event.event === "command" && !event.ok) yMusicState = { ...yMusicState, error: event.error };
+        else if (event.event === "protocolError") yMusicState = { ...yMusicState, error: event.error };
+      } catch {
+        // Worker stdout is a line-oriented JSON protocol; ignore non-protocol startup text.
+      }
+    }
+  });
+  child.stderr.on("data", (chunk) => console.error("YMusic worker:", String(chunk).trim()));
+  child.on("error", (error) => { yMusicState = { ...yMusicState, available: false, error: error.message }; });
+  child.on("exit", (code) => {
+    if (yMusicProcess !== child) return;
+    yMusicProcess = null;
+    yMusicState = { ...yMusicState, available: false, playing: false, workerStarting: false, error: code === 0 ? null : `YMusic player exited (${code ?? "unknown"})` };
+  });
+  return child;
+}
+async function readRequestJson(req) {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 16_384) throw new Error("request too large");
+  }
+  return body ? JSON.parse(body) : {};
+}
+function sendYMusicCommand(command) {
+  const child = startYMusicWorker();
+  if (!child.stdin.writable) throw new Error("YMusic player is not ready");
+  child.stdin.write(`${JSON.stringify(command)}\n`);
+}
 
 // ---------------------------------------------------------------- upstream cache
 const cache = new Map();
@@ -164,20 +226,11 @@ async function getAudiusTrackById(rawId) {
   return toAudiusTrack(json.data, host);
 }
 
-// ---------------------------------------------------------------- YouTube (InnerTube search + SABR seam)
-// Third dynamic source, same pattern as Audius: search always runs in parallel and its hits fill
-// whatever JioSaavn/Audius don't have. Session values are scraped from youtube.com like YMusic's
-// session bootstrap (clientVersion/visitorData go stale if hardcoded).
-//
-// Playback seam: YouTube's WEB player is SABR-only now (no direct media URLs without the
-// base.js + PO-token stack YMusic runs in QuickJS/C). resolveYouTubeStream() first asks an
-// optional external SABR resolver (VESPER_YT_RESOLVER_URL, e.g. a service built on the extracted
-// YMusic core: GET {base}/stream/{videoId} -> {url, bitrateKbps}), then falls back to a direct
-// InnerTube player response when YouTube returns a plain audio URL for this client/IP. When both
-// fail it returns null and callers fall back to the same song on Audius/JioSaavn.
+// ---------------------------------------------------------------- YouTube search metadata
+// The selected result is played by the packaged YMusic engine. This lightweight InnerTube search
+// only discovers track metadata; it is never used as a substitute stream for YMusic playback.
 let ytSessionCache = { at: 0, apiKey: "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8", clientVersion: "2.20240726.00.00", visitorData: "" };
 const YT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
-const ytStreamCache = new Map();
 
 async function getYouTubeSession() {
   if (ytSessionCache.visitorData && Date.now() - ytSessionCache.at < 30 * 60_000) return ytSessionCache;
@@ -304,101 +357,6 @@ async function searchYouTube(query, limit = 14) {
     if (out.length >= limit) break;
   }
   return out;
-}
-
-async function getYouTubeMeta(videoId) {
-  try {
-    const json = await requestJson(
-      `https://www.youtube.com/oembed?url=${enc(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
-      30 * 60_000
-    );
-    return {
-      id: `yt:${videoId}`,
-      title: String(json.title || "YouTube track"),
-      artist: String(json.author_name || "YouTube"),
-      album: "YouTube",
-      durationSec: null,
-      image: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      language: null,
-      year: null,
-      supports320: false,
-      pageUrl: `https://www.youtube.com/watch?v=${videoId}`,
-      source: "youtube",
-      mediaKind: "audio",
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function resolveYouTubeStream(videoId) {
-  const cached = ytStreamCache.get(videoId);
-  if (cached && Date.now() - cached.at < 15 * 60_000) return cached.value;
-
-  let resolved = null;
-  const resolverBase = String(process.env.VESPER_YT_RESOLVER_URL || "").replace(/\/+$/, "");
-  if (resolverBase) {
-    try {
-      const res = await fetch(`${resolverBase}/stream/${enc(videoId)}?mediaKind=audio&audioOnly=true`, { signal: AbortSignal.timeout(15_000) });
-      if (res.ok) {
-        const json = await res.json();
-        if (json?.mediaKind === "audio" && json?.url) resolved = { url: String(json.url), bitrateKbps: json.bitrateKbps ?? null };
-      }
-    } catch {
-      // Fall through to direct InnerTube below.
-    }
-  }
-
-  if (!resolved) {
-    const session = await getYouTubeSession();
-    const attempts = [
-      {
-        apiKey: "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
-        ua: "com.google.android.youtube/19.29.37 (Linux; U; Android 14; en_IN; SM-G991B) gzip",
-        client: { clientName: "ANDROID", clientVersion: "19.29.37", androidSdkVersion: 34, deviceMake: "Samsung", deviceModel: "SM-G991B", osName: "Android", osVersion: "14", hl: "en", gl: "IN" },
-        headers: { "X-Youtube-Client-Name": "3", "X-Youtube-Client-Version": "19.29.37" },
-      },
-      {
-        apiKey: session.apiKey,
-        ua: YT_UA,
-        client: { clientName: "WEB", clientVersion: session.clientVersion, visitorData: session.visitorData, hl: "en", gl: "IN", platform: "DESKTOP" },
-        headers: { "X-Youtube-Client-Name": "1", "X-Youtube-Client-Version": session.clientVersion },
-      },
-    ];
-    for (const attempt of attempts) {
-      try {
-        const res = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${attempt.apiKey}&prettyPrint=false`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "User-Agent": attempt.ua, Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/", "X-Goog-Api-Key": attempt.apiKey, ...attempt.headers },
-          body: JSON.stringify({
-            context: { client: attempt.client },
-            videoId,
-            playbackContext: { contentPlaybackContext: { vis: 0, splay: false } },
-            racyCheckOk: true,
-            contentCheckOk: true,
-          }),
-          signal: AbortSignal.timeout(12_000),
-        });
-        if (!res.ok) continue;
-        const json = await res.json();
-        const formats = (json?.streamingData?.adaptiveFormats || []).filter(
-          (f) => String(f.mimeType || "").startsWith("audio/") && f.url
-        );
-        if (!formats.length) continue;
-        formats.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
-        resolved = { url: String(formats[0].url), bitrateKbps: formats[0].bitrate ? Math.round(Number(formats[0].bitrate) / 1000) : null };
-        break;
-      } catch {
-        // Try the next client.
-      }
-    }
-  }
-
-  if (resolved) {
-    ytStreamCache.set(videoId, { at: Date.now(), value: resolved });
-    if (ytStreamCache.size > 200) ytStreamCache.clear();
-  }
-  return resolved;
 }
 
 function mergeTracksDynamic(lists, maxTotal = 32) {
@@ -569,37 +527,7 @@ async function resolveBest(want, quality) {
       if (score != null && (!best || score > best.score)) best = { track: t, score };
     }
   }
-  if (!best) {
-    // Dynamic fallback: no confident JioSaavn match — try YouTube. Its "artist" is the upload
-    // channel and the real artist usually sits in the title, so the strict scoreMatch artist
-    // rule can't apply; title + duration agreement is the guard instead.
-    try {
-      const wantCore = coreTitle(want.title);
-      const ytTracks = await searchYouTube(`${want.title} ${want.artist}`, 10);
-      let ytBest = null;
-      for (const t of ytTracks) {
-        const candCore = coreTitle(t.title);
-        const titleHit = wantCore && (candCore === wantCore || norm(t.title).includes(wantCore));
-        if (!titleHit) continue;
-        let score = 55;
-        if (want.durationSec && t.durationSec) {
-          const delta = Math.abs(want.durationSec - t.durationSec);
-          if (delta > 20) continue;
-          score += delta <= 5 ? 10 : delta <= 12 ? 4 : -5;
-        }
-        if (!ytBest || score > ytBest.score) ytBest = { track: t, score };
-      }
-      if (ytBest) {
-        const resolved = await resolveYouTubeStream(ytBest.track.id.slice("yt:".length));
-        if (resolved) {
-          return { track: ytBest.track, url: resolved.url, bitrateKbps: resolved.bitrateKbps, score: ytBest.score, source: "youtube" };
-        }
-      }
-    } catch {
-      // No YouTube fallback available; fall through to no-match.
-    }
-    return null;
-  }
+  if (!best) return null;
   const details = (await getSongDetails(best.track.id)) ?? null;
   let track = best.track;
   if (details) {
@@ -783,7 +711,7 @@ function sendJson(res, code, obj) {
   res.writeHead(code, {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Cache-Control": "no-store",
   });
@@ -839,9 +767,22 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/health") return sendJson(res, 200, {
       ok: true,
       app: "vesper",
+      ymusicPlayback: { implementation: "native-youtube-audio", packagedDesktop: typeof process.resourcesPath === "string" },
       musicSources: MUSIC_SOURCE_PROVIDERS.map(({ id, displayName, mediaKind }) => ({ id, displayName: displayName || id, mediaKind })),
       videoSourceSlot: { enabled: FUTURE_VIDEO_SOURCE_SLOT.enabled, mediaKind: FUTURE_VIDEO_SOURCE_SLOT.mediaKind },
     });
+    if (url.pathname === "/api/ymusic/status") return sendJson(res, 200, yMusicState);
+    if (url.pathname === "/api/ymusic/command" && req.method === "POST") {
+      const command = await readRequestJson(req);
+      if (!new Set(["load", "play", "pause", "seek", "next", "previous", "volume", "speed", "stop"]).has(command.command)) {
+        return sendJson(res, 400, { error: "unsupported YMusic command" });
+      }
+      if (command.command === "load" && !String(command.id || "").startsWith("yt:")) {
+        return sendJson(res, 400, { error: "YMusic needs a YMusic audio result" });
+      }
+      sendYMusicCommand(command);
+      return sendJson(res, 202, { accepted: true });
+    }
     if (url.pathname === "/api/home") return sendJson(res, 200, await getHomeFeed());
     if (url.pathname === "/api/search") {
       const q = url.searchParams.get("q") || "";
@@ -876,11 +817,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { track, url: track.streamUrl, bitrateKbps: null, source: "audius" });
       }
       if (id.startsWith("yt:")) {
-        const videoId = id.slice("yt:".length);
-        const resolved = await resolveYouTubeStream(videoId);
-        if (!resolved) return sendJson(res, 404, { error: "youtube stream unavailable" });
-        const track = await getYouTubeMeta(videoId);
-        return sendJson(res, 200, { track, url: resolved.url, bitrateKbps: resolved.bitrateKbps, source: "youtube" });
+        return sendJson(res, 409, { error: "YMusic tracks require the packaged native YMusic playback engine." });
       }
       const song = await getSongDetails(id);
       if (!song) return sendJson(res, 404, { error: "song not found" });
@@ -932,6 +869,10 @@ export function startServer(port = PORT) {
 }
 
 export function stopServer() {
+  if (yMusicProcess && yMusicProcess.exitCode === null) {
+    yMusicProcess.stdin.end(JSON.stringify({ command: "stop" }) + "\n");
+    yMusicProcess.kill();
+  }
   if (server.listening) server.close();
 }
 

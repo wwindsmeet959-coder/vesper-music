@@ -18,6 +18,7 @@ if (!hasSingleInstance) {
   });
 
   app.whenReady().then(async () => {
+    process.env.VESPER_APP_VERSION_CODE = app.getVersion().split(".").at(-1) || "1";
     const serverPath = path.join(app.getAppPath(), "server.mjs");
     const { startServer, stopServer } = await import(pathToFileURL(serverPath).href);
     stopLocalServer = stopServer;
