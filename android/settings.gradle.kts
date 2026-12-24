@@ -29,6 +29,7 @@ include(":dynamic-engine", ":engine-js", ":quickjs", ":player", ":mse", ":yt-med
 include(":download", ":settings", ":remote-config", ":log-store")
 
 val engine = file("ymusic-engine")
+project(":kmpHttp").projectDir = engine.resolve("kmpHttp")
 val moduleDirectories = mapOf(
     ":kmpCommon" to "kmpCommon",
     ":projectCommon" to "projectCommon",
