@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vesper Player</title>
+  <link rel="stylesheet" href="island.css">
+</head>
+<body>
+  <main id="island" class="island" aria-label="Vesper music controls">
+    <button class="cover" id="openPlayer" aria-label="Open Vesper player"><img id="artwork" alt="Album artwork"><span id="coverFallback">V</span></button>
+    <section class="track" id="openPlayerFromTrack" aria-label="Current track">
+      <div class="title" id="title">Nothing playing</div>
+      <div class="artist" id="artist">Vesper</div>
+    </section>
+    <section class="lyrics" id="lyrics" aria-live="polite"><span class="lyric-label">NOW PLAYING</span><div id="lyricText">Lyrics appear here</div></section>
+    <nav class="controls" aria-label="Playback controls">
+      <button data-command="previous" aria-label="Previous track" title="Previous">‹|</button>
+      <button class="play" data-command="toggle" id="play" aria-label="Play" title="Play or pause">▶</button>
+      <button data-command="next" aria-label="Next track" title="Next">|›</button>
+    </nav>
+    <button class="expand" id="expand" aria-label="Expand player" title="Expand player"><span></span></button>
+  </main>
+  <script src="island.js"></script>
+</body>
+</html>

@@ -122,6 +122,47 @@ const S={tab:"home",libTab:"online",home:null,queue:[],qi:-1,track:null,playing:
   lyrics:{found:false,synced:false,lines:[],plain:null},lyricsLoading:false,activeLyric:-1,lyricFollow:true,
   loopA:null,loopB:null,seeking:false,retriedLowQ:false,statAcc:0,lastSave:0,drawer:null,hPane:"lyrics",
   playlistView:null,searchResults:[],volume:P.settings.volume??0.9};
+let desktopIslandLastAt=0;
+function syncDesktopIsland(force=false){
+  if(!window.vesperDesktop?.publishIslandState)return;
+  const now=Date.now();
+  if(!force&&now-desktopIslandLastAt<450)return;
+  desktopIslandLastAt=now;
+  const track=S.track;
+  let lyric="";
+  if(P.settings.notifLyrics&&S.lyrics.found){
+    if(S.lyrics.synced&&S.lyrics.lines.length){
+      const index=S.activeLyric>=0?S.activeLyric:activeLineAt(mt()+(P.settings.lyricsOffset||0));
+      lyric=S.lyrics.lines[index]?.text||S.lyrics.lines[0]?.text||"";
+      if(index>=0&&S.lyrics.lines[index+1]?.text)lyric+=`\n${S.lyrics.lines[index+1].text}`;
+    }else lyric=(S.lyrics.plain||"").split("\n").filter(Boolean).slice(0,2).join("\n");
+  }
+  window.vesperDesktop.publishIslandState({
+    active:!!track,
+    playing:!!S.playing,
+    title:track?.title||"",
+    artist:track?artistOf(track):"",
+    artwork:track?.image||track?._alt?.image||"",
+    lyric:lyric||(!track?"":"Lyrics unavailable"),
+    position:mt(),
+    duration:mdur(),
+  });
+}
+if(window.vesperDesktop?.onIslandCommand){
+  window.vesperDesktop.onIslandCommand((command)=>{
+    if(command==="toggle")togglePlay();
+    else if(command==="previous")prevTrack();
+    else if(command==="next")nextTrack();
+    else if(command==="lyrics"){
+      if(isHorizontal())setPane("lyrics");
+      else openDrawer("lyrics");
+      $("#player").classList.add("open");
+    }else if(command==="open")$("#player").classList.add("open");
+  });
+  // Chromium throttles requestAnimationFrame while the main window is minimized. This keeps
+  // timed lyrics in the small always-on-top island current without a high-frequency IPC loop.
+  setInterval(()=>syncDesktopIsland(),500);
+}
 const audio=$("#audio"); audio.crossOrigin="anonymous";
 /* Non-CORS media element for streams whose host sends no CORS headers (e.g. Audius). Keeping it
    separate means the WebAudio EQ graph on #audio can never silence those streams. */
@@ -156,6 +197,7 @@ function pollYMusicStatus(){
 function setPlayingUI(on){
   document.body.classList.toggle("playing",on); S.playing=on;
   updateTransportButtons();
+  syncDesktopIsland(true);
 }
 async function playMedia(){
   if(demo){ensureDemoAudio(demo.track); if(demoCtx&&demoCtx.state==="suspended")await demoCtx.resume().catch(()=>{}); demo.playing=true; setPlayingUI(true); return}
@@ -325,6 +367,7 @@ async function loadTrack(t,autoplay){
   if(nativeYMusic&&sourceKey(t)!=="youtube")apiPost("/api/ymusic/command",{command:"stop"}).catch(()=>{});
   nativeYMusic=false;ymusicState={positionMs:0,durationMs:0,playing:false,buffering:false,seekable:false};
   S.track=t;S.retriedLowQ=false;S.activeLyric=-1;S.lyrics={found:false,synced:false,lines:[],plain:null};S.lyricsLoading=true;
+  syncDesktopIsland(true);
   S.loopA=S.loopB=null;S.streamInfo=null;S.streamUrl="";
   armTick();
   updatePlayerUI(); renderLyrics(); syncMediaSession(); applySourceLabels(t,null); applyVolumes(S.volume);
@@ -406,6 +449,7 @@ async function fetchLyrics(t){
   S.lyricsLoading=false; renderLyrics();
   if(!S.lyrics.synced&&isHorizontal())setPane("controls"); else if(isHorizontal()&&S.hPane==="controls"&&S.lyrics.synced)setPane("lyrics");
   updateLyricPill();
+  syncDesktopIsland(true);
 }
 function togglePlay(){
   if(!S.track){const first=(S.home?.latest||[])[0]||P.recent[0]||offlineTracks[0];if(first)playQueue(S.home?.latest?.length?S.home.latest:[first],0,false);return}
@@ -885,6 +929,7 @@ function updateLyrics(force=false){
     });
   }
   updateLyricPill();
+  syncDesktopIsland();
 }
 function setLyricPillText(){
   const pill=$("#lyricPill"),pillH=$("#lyricPillH");
@@ -912,6 +957,7 @@ function tick(ts){
   if(!S.track)return;
   if(!document.hidden)requestAnimationFrame(tick);
   const t=mt(),dur=mdur();
+  syncDesktopIsland();
   // AB loop
   if(S.loopB!=null&&t>=S.loopB)seekMedia(S.loopA||0);
   // sleep fade + stop, and end crossfade — volume rides the active media element

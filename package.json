@@ -21,6 +21,9 @@
     "directories": { "output": "dist-desktop" },
     "files": [
       "desktop/**/*.cjs",
+      "desktop/**/*.html",
+      "desktop/**/*.css",
+      "desktop/**/*.js",
       "server.mjs",
       "des.mjs",
       "public/**/*",
