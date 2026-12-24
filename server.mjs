@@ -93,6 +93,7 @@ function toTrack(song) {
     supports320: String(mi["320kbps"] ?? "") === "true",
     pageUrl: song.perma_url || null,
     source: "jiosaavn",
+    mediaKind: "audio",
     _encryptedUrl: mi.encrypted_media_url || song.encrypted_media_url || "",
     _directUrl: mi.media_url || song.media_url || "",
   };
@@ -134,6 +135,7 @@ function toAudiusTrack(item, host) {
     supports320: false,
     pageUrl: item.permalink ? `https://audius.co${item.permalink}` : null,
     source: "audius",
+    mediaKind: "audio",
     streamUrl: `${host}/v1/tracks/${enc(item.id)}/stream?app_name=${AUDIUS_APP}`,
   };
 }
@@ -251,6 +253,7 @@ function toYouTubeTrack(vr) {
   const badges = Array.isArray(vr.badges) ? vr.badges : [];
   if (badges.some((b) => /live/i.test(ytRunsText(b?.metadataBadgeRenderer?.label) || b?.metadataBadgeRenderer?.style || ""))) return null;
   const durationSec = ytParseDuration(ytRunsText(vr.lengthText));
+  if (durationSec == null) return null;
   // Skip streams/jukeboxes/live-length dumps that pollute song search.
   if (durationSec != null && (durationSec < 30 || durationSec > 1200)) return null;
   const title = ytRunsText(vr.title).trim();
@@ -267,6 +270,7 @@ function toYouTubeTrack(vr) {
     supports320: false,
     pageUrl: `https://www.youtube.com/watch?v=${videoId}`,
     source: "youtube",
+    mediaKind: "audio",
   };
 }
 
@@ -320,6 +324,7 @@ async function getYouTubeMeta(videoId) {
       supports320: false,
       pageUrl: `https://www.youtube.com/watch?v=${videoId}`,
       source: "youtube",
+      mediaKind: "audio",
     };
   } catch {
     return null;
@@ -334,10 +339,10 @@ async function resolveYouTubeStream(videoId) {
   const resolverBase = String(process.env.VESPER_YT_RESOLVER_URL || "").replace(/\/+$/, "");
   if (resolverBase) {
     try {
-      const res = await fetch(`${resolverBase}/stream/${enc(videoId)}`, { signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${resolverBase}/stream/${enc(videoId)}?mediaKind=audio&audioOnly=true`, { signal: AbortSignal.timeout(15_000) });
       if (res.ok) {
         const json = await res.json();
-        if (json?.url) resolved = { url: String(json.url), bitrateKbps: json.bitrateKbps ?? null };
+        if (json?.mediaKind === "audio" && json?.url) resolved = { url: String(json.url), bitrateKbps: json.bitrateKbps ?? null };
       }
     } catch {
       // Fall through to direct InnerTube below.
@@ -433,6 +438,15 @@ function publicTrack(song) {
   const { _encryptedUrl, _directUrl, ...t } = toTrack(song);
   return t;
 }
+
+// Provider registry is music-only. Keep the video slot separate and empty so a future
+// implementation cannot leak video renderers into search or the current playback route.
+const MUSIC_SOURCE_PROVIDERS = Object.freeze([
+  { id: "jiosaavn", mediaKind: "audio", search: (query, limit) => searchSongs(query, limit).then((rows) => rows.map(publicTrack)) },
+  { id: "audius", mediaKind: "audio", search: searchAudius },
+  { id: "youtube", displayName: "YMusic Audio", mediaKind: "audio", search: searchYouTube },
+]);
+const FUTURE_VIDEO_SOURCE_SLOT = Object.freeze({ enabled: false, mediaKind: "video", providers: Object.freeze([]) });
 
 const RENDITION = /_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)/i;
 function selectRendition(track, quality = "auto") {
@@ -802,30 +816,29 @@ const server = http.createServer(async (req, res) => {
       });
       return res.end();
     }
-    if (url.pathname === "/api/health") return sendJson(res, 200, { ok: true, app: "vesper" });
+    if (url.pathname === "/api/health") return sendJson(res, 200, {
+      ok: true,
+      app: "vesper",
+      musicSources: MUSIC_SOURCE_PROVIDERS.map(({ id, displayName, mediaKind }) => ({ id, displayName: displayName || id, mediaKind })),
+      videoSourceSlot: { enabled: FUTURE_VIDEO_SOURCE_SLOT.enabled, mediaKind: FUTURE_VIDEO_SOURCE_SLOT.mediaKind },
+    });
     if (url.pathname === "/api/home") return sendJson(res, 200, await getHomeFeed());
     if (url.pathname === "/api/search") {
       const q = url.searchParams.get("q") || "";
       if (!q.trim()) return sendJson(res, 400, { error: "q is required" });
       const n = Number(url.searchParams.get("n") || 28);
-      const [jioRes, audiusRes, ytRes] = await Promise.allSettled([
-        searchSongs(q, n).then((rows) => rows.map(publicTrack)),
-        searchAudius(q, Math.min(18, Math.max(10, Math.round(n * 0.6)))),
-        searchYouTube(q, Math.min(18, Math.max(10, Math.round(n * 0.6)))),
-      ]);
-      const jioTracks = jioRes.status === "fulfilled" ? jioRes.value : [];
-      const audiusTracks = audiusRes.status === "fulfilled" ? audiusRes.value : [];
-      const youtubeTracks = ytRes.status === "fulfilled" ? ytRes.value : [];
-      // Dynamic union, priority JioSaavn -> Audius -> YouTube: a song gets deduped to the
-      // first source that has it, and any source missing it is filled by the next ones.
-      const merged = mergeTracksDynamic([jioTracks, audiusTracks, youtubeTracks], Math.max(n, 28));
+      const perSourceLimit = Math.min(18, Math.max(10, Math.round(n * 0.6)));
+      const providerResults = await Promise.allSettled(MUSIC_SOURCE_PROVIDERS.map((provider) =>
+        provider.search(q, provider.id === "jiosaavn" ? n : perSourceLimit)
+      ));
+      const lists = providerResults.map((result) => result.status === "fulfilled"
+        ? result.value.filter((track) => track.mediaKind === "audio")
+        : []);
+      // Registry order is source priority; later music sources fill gaps.
+      const merged = mergeTracksDynamic(lists, Math.max(n, 28));
       return sendJson(res, 200, {
         results: merged,
-        sources: {
-          jiosaavn: merged.filter((t) => t.source === "jiosaavn").length,
-          audius: merged.filter((t) => t.source === "audius").length,
-          youtube: merged.filter((t) => t.source === "youtube").length,
-        },
+        sources: Object.fromEntries(MUSIC_SOURCE_PROVIDERS.map((provider) => [provider.id, merged.filter((t) => t.source === provider.id).length])),
       });
     }
     if (url.pathname === "/api/audius/trending") {

@@ -13,6 +13,7 @@ data class VesperTrack(
     val source: TrackSource = TrackSource.JIOSAAVN,
     val streamUrl: String? = null,
     val localUri: String? = null,
+    val mediaKind: MediaKind = MediaKind.AUDIO,
 )
 
 data class LyricLine(

@@ -796,7 +796,7 @@ function trackRowHtml(t, i, { showRank = false, extraBtn = "" } = {}) {
         <div class="track-artist">${esc(t.artist || "Unknown Artist")}${showRank && count ? ` · ${count} plays` : ""}</div>
       </div>
       <div class="track-meta-right">
-        ${t.source === "audius" ? `<span class="badge-audius">AUDIUS</span>` : t.source === "youtube" ? `<span class="badge-yt">YOUTUBE</span>` : t.supports320 ? `<span class="badge-hd">320</span>` : t.offline ? `<span class="badge-hd">OFF</span>` : ""}
+        ${t.source === "audius" ? `<span class="badge-audius">AUDIUS</span>` : t.source === "youtube" ? `<span class="badge-yt">YMUSIC AUDIO</span>` : t.supports320 ? `<span class="badge-hd">320</span>` : t.offline ? `<span class="badge-hd">OFF</span>` : ""}
         ${t.durationSec ? `<span class="track-dur">${fmtTime(t.durationSec)}</span>` : ""}
         <button class="row-icon-btn ${liked ? "liked" : ""}" data-like-id="${esc(t.id)}" title="Like">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
@@ -926,7 +926,7 @@ async function runSearch(query) {
     const srcParts = [];
     if (sources?.jiosaavn) srcParts.push("JioSaavn");
     if (sources?.audius) srcParts.push("Audius");
-    if (sources?.youtube) srcParts.push("YouTube");
+    if (sources?.youtube) srcParts.push("YMusic Audio");
     const srcLabel = srcParts.length ? ` · ${srcParts.join(" + ")}` : "";
     statusEl.textContent = `${results.length} results for "${q}"${srcLabel}`;
     resultsEl.hidden = false;
@@ -1182,6 +1182,7 @@ async function playQueue(tracks, index = 0, openPlayer = false) {
 
 async function playTrack(track, { animateDir = null } = {}) {
   if (!track) return;
+  if (track.mediaKind && track.mediaKind !== "audio") return toast("Video sources are not enabled in Vesper Music.");
   state.currentTrack = track;
   state.activeLyricIdx = -1;
   applyArtworkTheme(track);
@@ -1351,7 +1352,7 @@ function updatePlayerMeta(track) {
   $("#hzTitle").textContent = title;
   $("#hzArtist").textContent = artist;
   $("#hzBitrateBadge").textContent = badge;
-  $("#playerSourceLabel").textContent = track?.offline ? "Offline Vault" : track?.source === "audius" ? "Audius" : track?.source === "youtube" ? "YouTube" : "JioSaavn";
+  $("#playerSourceLabel").textContent = track?.offline ? "Offline Vault" : track?.source === "audius" ? "Audius" : track?.source === "youtube" ? "YMusic Audio" : "JioSaavn";
   $("#hzAlbumChip").textContent = track?.album || "Audio details";
   syncLikeUI();
 }
@@ -1798,7 +1799,7 @@ function closeModal() {
 function showAudioDetails() {
   if (!state.currentTrack) return toast("Play a track to view audio details.");
   const streamQuality = state.currentBitrate && /kbps|offline/i.test(state.currentBitrate) ? state.currentBitrate : "Unavailable";
-  const source = state.currentTrack.offline ? "Local file" : state.currentTrack.source === "audius" ? "Audius stream" : state.currentTrack.source === "youtube" ? "YouTube stream" : "JioSaavn stream";
+  const source = state.currentTrack.offline ? "Local file" : state.currentTrack.source === "audius" ? "Audius stream" : state.currentTrack.source === "youtube" ? "YMusic audio stream" : "JioSaavn stream";
   openModal("Audio details", `
     <div class="audio-detail-list">
       <div class="setting-row"><strong>Source</strong><span>${esc(source)}</span></div>

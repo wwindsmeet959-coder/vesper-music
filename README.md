@@ -1,6 +1,8 @@
 # Vesper — Liquid Glass Music Player (Android + Windows + Linux + Web)
 
-A triple-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YouTube** live catalog merging (a song missing from one source still shows from another, and playback falls back to the same song on a working source), **LRCLIB** synced karaoke lyrics, and offline audio storage.
+Vesper is licensed under the GNU GPL, version 3. See [LICENSE](LICENSE).
+
+A triple-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YMusic Audio** live catalog merging (a song missing from one source still shows from another, and playback falls back to the same song on a working source), **LRCLIB** synced karaoke lyrics, and offline audio storage.
 
 ## Features
 - **Real Liquid Glass Physics**: Curved prismatic Fresnel rims, zenith top specular highlights, opposite-side bounce reflections, live light-source response (cursor & gyroscope on Web).
@@ -9,7 +11,7 @@ A triple-source music player crafted in **Liquid Glass** with curved-edge Fresne
 - **Orientation-Driven Full Player** (no manual toggle):
   - **Portrait (Vertical)**: Ghost carousel artwork deck, swipe left/right song switching, live single-line lyric pill, visualizer bars, and 5-button glass dock (`Lyrics` · `EQ` · `Speed` · `Timer` · `Queue`).
   - **Landscape (Horizontal)**: Real Liquid Glass Square with **spinning vinyl disc & animated turntable tonearm** on the left; **4-tab frosted panel** (`Lyrics` · `Controls` · `Queue` · `EQ`) on the right (auto-falls back to Controls when lyrics aren't available).
-- **Triple-Source Streaming**: Queries **JioSaavn**, the **Audius Public API**, and **YouTube** in parallel with smart deduplication (priority JioSaavn → Audius → YouTube, later sources fill gaps), plus **LRCLIB** synced lyrics. YouTube playback uses a resolver seam (`VESPER_YT_RESOLVER_URL` on the web server, e.g. a service built on the YMusic SABR core): when no direct stream URL is available the same song is played from Audius/JioSaavn instead (`/api/resolve` `/api/song` fallback in `server.mjs`, `MusicRepository.findFallback` on Android).
+- **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel and fill gaps by provider priority. YMusic results are audio-only: Android and web choose audio MIME streams, reject unknown-duration search items, and pass `audioOnly=true` to an optional resolver. Failed YMusic playback falls back to a matching audio track from another music source. The video provider slot is separate and empty; video playback is disabled.
 - **Offline Vault**: Import local MP3, M4A, WAV, FLAC, or OGG files (IndexedDB on Web, SAF persisted URIs on Android).
 - **Profile & Streaks**: Big artist poster of your #1 most-listened artist, daily streak counter, 7-day listening pulse chart, Top Artists, Mostly Listened Songs, and editable listener name.
 - **Launch Splash Animation**: Concentric glass rings, orbiting orbs, animated waveform prism, and tap-to-skip.

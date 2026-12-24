@@ -240,6 +240,7 @@ class VesperStore(context: Context) {
         put("source", source.name)
         put("streamUrl", streamUrl ?: "")
         put("localUri", localUri ?: "")
+        put("mediaKind", mediaKind.name)
     }
 
     private fun JSONObject.toTrack(): VesperTrack = VesperTrack(
@@ -253,6 +254,7 @@ class VesperStore(context: Context) {
         source = runCatching { TrackSource.valueOf(optString("source")) }.getOrDefault(TrackSource.JIOSAAVN),
         streamUrl = optString("streamUrl").ifBlank { null },
         localUri = optString("localUri").ifBlank { null },
+        mediaKind = runCatching { MediaKind.valueOf(optString("mediaKind")) }.getOrDefault(MediaKind.AUDIO),
     )
 
     private fun List<VesperTrack>.toJsonArray(): JSONArray = JSONArray().apply {

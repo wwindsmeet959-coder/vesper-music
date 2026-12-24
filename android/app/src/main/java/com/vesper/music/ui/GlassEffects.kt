@@ -372,7 +372,7 @@ fun TrackRowItem(
         Spacer(Modifier.width(8.dp))
         when {
             track.source == TrackSource.AUDIUS -> SourceBadge("AUDIUS", Color(0xFFC084FC))
-            track.source == TrackSource.YOUTUBE -> SourceBadge("YOUTUBE", Color(0xFFF87171))
+            track.source == TrackSource.YOUTUBE -> SourceBadge("YMUSIC AUDIO", Color(0xFFF87171))
             track.source == TrackSource.OFFLINE -> SourceBadge("OFF", Color(0xFF7DD3FC))
             else -> SourceBadge("JIO", Color(0xFF7DD3FC))
         }

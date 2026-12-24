@@ -23,6 +23,7 @@ import com.vesper.music.data.ArtistStat
 import com.vesper.music.data.HomeFeed
 import com.vesper.music.data.LyricsResult
 import com.vesper.music.data.LyricsClient
+import com.vesper.music.data.MediaKind
 import com.vesper.music.data.MusicRepository
 import com.vesper.music.data.TrackSource
 import com.vesper.music.data.VesperPersistedState
@@ -577,6 +578,10 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startTrack(track: VesperTrack, direction: Int) {
+        if (track.mediaKind != MediaKind.AUDIO) {
+            showToast("Video sources are not enabled in this music app")
+            return
+        }
         val st = _ui.value
         _ui.update {
             it.copy(
@@ -628,7 +633,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                             .setArtist(track.artist)
                             .setAlbumTitle(track.album)
                             .setArtworkUri(track.imageUrl?.let(Uri::parse))
-                            .setSubtitle(track.source.name)
+                            .setSubtitle(if (track.source == TrackSource.YOUTUBE) "YMusic Audio" else track.source.name)
                             .setIsPlayable(true)
                             .build(),
                     )

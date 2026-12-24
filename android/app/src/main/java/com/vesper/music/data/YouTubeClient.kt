@@ -9,17 +9,15 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * YouTube (InnerTube) third dynamic source, mirroring [AudiusClient]: search always runs in
+ * YMusic audio-only (YouTube InnerTube) third dynamic source, mirroring [AudiusClient]: search always runs in
  * parallel in [MusicRepository] and its hits fill whatever JioSaavn/Audius don't have.
  *
  * Session values (api key/clientVersion/visitorData) are scraped from youtube.com once and
  * cached, like YMusic's session bootstrap — hardcoded clientVersions go stale.
  *
- * Playback seam: YouTube's WEB player is SABR-only now (no direct media URLs without the
- * base.js + PO-token stack). [resolveStreamUrl] returns a direct audio URL when an InnerTube
- * player response carries one for some client; otherwise null, and [MusicRepository] falls
- * back to the same song on Audius/JioSaavn. A full SABR resolver (the extracted YMusic core)
- * plugs in here later without changing callers.
+ * Playback is strictly audio-only: [resolveStreamUrl] selects only `audio/*` adaptive formats.
+ * When a client returns SABR-only data without a direct audio URL, [MusicRepository] falls back
+ * to the same song on another music source. The separate [VideoSourceProvider] slot stays empty.
  */
 class YouTubeClient {
     companion object {
@@ -109,6 +107,7 @@ class YouTubeClient {
             buildList {
                 for (vr in renderers) {
                     val track = toTrack(vr) ?: continue
+                    if (track.mediaKind != MediaKind.AUDIO) continue
                     if (!seen.add(track.id)) continue
                     add(track)
                     if (size >= limit) break
@@ -207,7 +206,7 @@ class YouTubeClient {
                 if (label.equals("LIVE", ignoreCase = true)) return null
             }
         }
-        val durationSec = parseDuration(runsText(vr.optJSONObject("lengthText")))
+        val durationSec = parseDuration(runsText(vr.optJSONObject("lengthText"))) ?: return null
         // Skip streams/jukeboxes/live-length dumps that pollute song search.
         if (durationSec != null && (durationSec < 30 || durationSec > 1200)) return null
         val title = runsText(vr.optJSONObject("title")).trim()
@@ -221,6 +220,7 @@ class YouTubeClient {
             imageUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
             supports320 = false,
             source = TrackSource.YOUTUBE,
+            mediaKind = MediaKind.AUDIO,
         )
     }
 
