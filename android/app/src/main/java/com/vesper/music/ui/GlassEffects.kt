@@ -61,9 +61,9 @@ object VesperColors {
     val TextFaint = Color(0x6CEBEEFC)
     val DefaultPalette = listOf(Color(0xFF86A7B5), Color(0xFF758B9D), Color(0xFFA18F76))
     private var adaptivePalette by mutableStateOf(DefaultPalette)
-    private var glassAlpha by mutableStateOf(0.82f)
-    private var atmosphereAlpha by mutableStateOf(0.72f)
-    private var transitionMs by mutableStateOf(650)
+    private var glassAlphaState by mutableStateOf(0.82f)
+    private var atmosphereAlphaState by mutableStateOf(0.72f)
+    private var transitionMsState by mutableStateOf(650)
     val Violet get() = adaptivePalette[0]
     val Sky get() = adaptivePalette[1]
     val Pink get() = adaptivePalette[2]
@@ -72,14 +72,14 @@ object VesperColors {
 
     fun updateArtworkPalette(palette: List<Color>?, glass: String, atmosphere: String, transition: String) {
         adaptivePalette = palette?.takeIf { it.size >= 3 }?.take(3) ?: DefaultPalette
-        glassAlpha = when (glass) { "low" -> 0.58f; "high" -> 1f; else -> 0.82f }
-        atmosphereAlpha = when (atmosphere) { "minimal" -> 0.42f; "immersive" -> 0.82f; else -> 0.62f }
-        transitionMs = when (transition) { "instant" -> 0; "fast" -> 220; else -> 650 }
+        glassAlphaState = when (glass) { "low" -> 0.58f; "high" -> 1f; else -> 0.82f }
+        atmosphereAlphaState = when (atmosphere) { "minimal" -> 0.42f; "immersive" -> 0.82f; else -> 0.62f }
+        transitionMsState = when (transition) { "instant" -> 0; "fast" -> 220; else -> 650 }
     }
 
-    val GlassAlpha get() = glassAlpha
-    val AtmosphereAlpha get() = atmosphereAlpha
-    val TransitionMs get() = transitionMs
+    val GlassAlpha get() = glassAlphaState
+    val AtmosphereAlpha get() = atmosphereAlphaState
+    val TransitionMs get() = transitionMsState
 
     fun paletteFor(@Suppress("UNUSED_PARAMETER") id: String?): Triple<Color, Color, Color> =
         Triple(DefaultPalette[0], DefaultPalette[1], DefaultPalette[2])
