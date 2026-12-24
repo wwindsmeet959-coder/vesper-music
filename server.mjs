@@ -434,6 +434,26 @@ function mergeTracksDynamic(lists, maxTotal = 32) {
   return out;
 }
 
+// Search should expose each registered provider in the result list. The home feed uses
+// mergeTracksDynamic's global dedupe, while search keeps provider variants so users can see
+// which catalog returned a track and choose that source explicitly.
+function mergeSearchTracks(lists, maxTotal = 28) {
+  const out = [];
+  const seenByProvider = new Set();
+  for (let index = 0; out.length < maxTotal && lists.some((list) => index < list.length); index += 1) {
+    for (const list of lists) {
+      const track = list[index];
+      if (!track) continue;
+      const key = `${track.source}:${norm(track.title)}::${norm(String(track.artist || ""))}`;
+      if (!norm(track.title) || seenByProvider.has(key)) continue;
+      seenByProvider.add(key);
+      out.push(track);
+      if (out.length >= maxTotal) break;
+    }
+  }
+  return out;
+}
+
 function publicTrack(song) {
   const { _encryptedUrl, _directUrl, ...t } = toTrack(song);
   return t;
@@ -834,8 +854,8 @@ const server = http.createServer(async (req, res) => {
       const lists = providerResults.map((result) => result.status === "fulfilled"
         ? result.value.filter((track) => track.mediaKind === "audio")
         : []);
-      // Registry order is source priority; later music sources fill gaps.
-      const merged = mergeTracksDynamic(lists, Math.max(n, 28));
+      // Interleave sources so a full JioSaavn response cannot hide Audius or YMusic Audio.
+      const merged = mergeSearchTracks(lists, Math.max(n, 28));
       return sendJson(res, 200, {
         results: merged,
         sources: Object.fromEntries(MUSIC_SOURCE_PROVIDERS.map((provider) => [provider.id, merged.filter((t) => t.source === provider.id).length])),

@@ -59,6 +59,25 @@ class MusicRepository(
         return out
     }
 
+    /** Keep cross-provider search visible and balanced instead of letting JioSaavn fill the cap. */
+    private fun mergeSearchResults(lists: List<List<VesperTrack>>, maxTotal: Int): List<VesperTrack> {
+        val out = mutableListOf<VesperTrack>()
+        val seenByProvider = HashSet<String>()
+        var index = 0
+        while (out.size < maxTotal && lists.any { index < it.size }) {
+            for (list in lists) {
+                val track = list.getOrNull(index) ?: continue
+                val title = norm(track.title)
+                val artist = norm(track.artist)
+                val key = "${track.source}:$title::$artist"
+                if (title.isNotBlank() && seenByProvider.add(key)) out.add(track)
+                if (out.size >= maxTotal) break
+            }
+            index++
+        }
+        return out
+    }
+
     private fun JioSaavnTrack.toVesper(): VesperTrack = VesperTrack(
         id = id,
         title = title,
@@ -155,10 +174,7 @@ class MusicRepository(
             }
         }.awaitAll()
         // Dynamic audio-only union. Providers fill gaps according to their registry order.
-        val merged = mergeDynamic(
-            responses,
-            maxTotal = limit.coerceAtLeast(28),
-        )
+        val merged = mergeSearchResults(responses, maxTotal = limit.coerceAtLeast(28))
         SearchResponse(
             results = merged,
             jioCount = merged.count { it.source == TrackSource.JIOSAAVN },

@@ -61,7 +61,7 @@ fun SearchScreen(
         item {
             Column {
                 Text("Discover", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Live search across JioSaavn + Audius.", color = VesperColors.TextDim, fontSize = 13.sp)
+                Text("Live cross-search across JioSaavn, Audius & YMusic Audio.", color = VesperColors.TextDim, fontSize = 13.sp)
             }
         }
 
