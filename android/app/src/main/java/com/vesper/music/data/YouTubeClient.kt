@@ -15,7 +15,7 @@ import java.net.URLEncoder
  * Session values (api key/clientVersion/visitorData) are scraped from youtube.com once and
  * cached, like YMusic's session bootstrap — hardcoded clientVersions go stale.
  *
- * Playback is strictly audio-only: [resolveStreamUrl] selects only `audio/*` adaptive formats.
+ * Playback is strictly audio-only: [resolveStreamUrl] selects only audio MIME adaptive formats.
  * When a client returns SABR-only data without a direct audio URL, [MusicRepository] falls back
  * to the same song on another music source. The separate [VideoSourceProvider] slot stays empty.
  */
