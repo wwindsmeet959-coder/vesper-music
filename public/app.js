@@ -137,6 +137,8 @@ function syncDesktopIsland(force=false){
     title:track?.title||"",
     artist:track?artistOf(track):"",
     artwork:track?.image||track?._alt?.image||"",
+    accent:getComputedStyle(document.documentElement).getPropertyValue("--a1").trim()||"#087cff",
+    accentSecondary:getComputedStyle(document.documentElement).getPropertyValue("--a2").trim()||"#00a5ff",
     lyric:lyric||(!track?"":"Lyrics unavailable"),
     position:mt(),
     duration:mdur(),
