@@ -22,9 +22,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -35,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -49,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.vesper.music.player.NavTab
+import com.vesper.music.player.UpdateDownloadStatus
 import com.vesper.music.player.VesperViewModel
 import com.vesper.music.ui.AuroraBackdrop
 import com.vesper.music.ui.FloatingGlassNavDock
@@ -78,6 +84,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleWidgetAction(intent.action)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onHostResume()
     }
 
     private fun handleWidgetAction(action: String?) {
@@ -130,6 +141,7 @@ private fun VesperApp(vm: VesperViewModel) {
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     var topBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(ui.activeTab, ui.playerOpen) { topBarVisible = true }
     val scrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: NestedScrollSource): androidx.compose.ui.geometry.Offset {
@@ -327,5 +339,70 @@ private fun VesperApp(vm: VesperViewModel) {
                 dismissButton = { TextButton(onClick = vm::dismissUpdatePrompt) { Text("Later", color = VesperColors.TextDim) } },
             )
         }
+        val download = ui.updateDownload
+        if (ui.showUpdateDownload && download != null) {
+            val isReady = download.status == UpdateDownloadStatus.READY
+            val isFailed = download.status == UpdateDownloadStatus.FAILED
+            val fraction = if (download.totalBytes > 0L) (download.downloadedBytes.toFloat() / download.totalBytes).coerceIn(0f, 1f) else 0f
+            AlertDialog(
+                onDismissRequest = vm::closeUpdateDownload,
+                containerColor = Color(0xFF14162C),
+                title = { Text(if (isReady) "Update ready" else if (isFailed) "Download stopped" else "Downloading Vesper", color = Color.White) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(download.update.versionName, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
+                        androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+                        when {
+                            isReady -> Text("Download complete. Install when you’re ready.", color = VesperColors.TextDim, fontSize = 13.sp)
+                            isFailed -> Text(download.error.orEmpty(), color = VesperColors.TextDim, fontSize = 13.sp)
+                            else -> {
+                                Text("Vesper is downloading this update. You can keep listening while it finishes.", color = VesperColors.TextDim, fontSize = 13.sp)
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                                if (download.totalBytes > 0L) {
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+                                    ) {
+                                        androidx.compose.foundation.layout.Box(
+                                            Modifier.fillMaxHeight().fillMaxWidth(fraction = fraction).background(VesperColors.Violet),
+                                        )
+                                    }
+                                    Text("${(fraction * 100).toInt()}%  ·  ${formatDownloadSize(download.downloadedBytes)} of ${formatDownloadSize(download.totalBytes)}", color = VesperColors.TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                                } else {
+                                    CircularProgressIndicator(color = VesperColors.Violet, modifier = Modifier.padding(top = 12.dp).size(26.dp), strokeWidth = 2.dp)
+                                    Text("${formatDownloadSize(download.downloadedBytes)} downloaded", color = VesperColors.TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                                }
+                            }
+                        }
+                        if (isReady) Text("Android will show its install confirmation next.", color = VesperColors.TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                    }
+                },
+                confirmButton = {
+                    if (isReady) TextButton(onClick = vm::installDownloadedUpdate) { Text("Install", color = VesperColors.Violet) }
+                    else if (isFailed) TextButton(onClick = vm::retryUpdateDownload) { Text("Retry", color = VesperColors.Violet) }
+                },
+                dismissButton = { TextButton(onClick = vm::closeUpdateDownload) { Text("Continue listening", color = VesperColors.TextDim) } },
+            )
+        }
+        if (ui.showWhatsNew) {
+            AlertDialog(
+                onDismissRequest = vm::dismissWhatsNew,
+                containerColor = Color(0xFF14162C),
+                title = { Text("What’s new in Vesper", color = Color.White) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text(ui.persisted.pendingInstallVersionName.ifBlank { "Vesper ${BuildConfig.VERSION_NAME}" }, color = VesperColors.Violet, fontWeight = FontWeight.Bold)
+                        val notes = ui.persisted.pendingInstallNotes
+                        Text(notes.ifBlank { "Your update is installed. Enjoy the latest Vesper experience." }, color = VesperColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                    }
+                },
+                confirmButton = { TextButton(onClick = vm::dismissWhatsNew) { Text("Let’s go", color = VesperColors.Violet) } },
+            )
+        }
     }
+}
+
+private fun formatDownloadSize(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+    else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
 }

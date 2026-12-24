@@ -30,6 +30,9 @@ data class VesperPersistedState(
     val lyricsOffsetMs: Long = 0L,
     val autoUpdateDelayMinutes: Int = 0,
     val hasSeenIntro: Boolean = false,
+    val pendingInstallVersionCode: Int = 0,
+    val pendingInstallVersionName: String = "",
+    val pendingInstallNotes: String = "",
 )
 
 /** Local JSON persistence backed by SharedPreferences. */
@@ -106,6 +109,9 @@ class VesperStore(context: Context) {
                 lyricsOffsetMs = o.optLong("lyricsOffsetMs", 0L).coerceIn(-10_000L, 10_000L),
                 autoUpdateDelayMinutes = o.optInt("autoUpdateDelayMinutes", 0).coerceIn(0, 30),
                 hasSeenIntro = o.optBoolean("hasSeenIntro", false),
+                pendingInstallVersionCode = o.optInt("pendingInstallVersionCode", 0).coerceAtLeast(0),
+                pendingInstallVersionName = o.optString("pendingInstallVersionName", ""),
+                pendingInstallNotes = o.optString("pendingInstallNotes", "").take(3_000),
             )
         }.getOrDefault(VesperPersistedState())
     }
@@ -129,6 +135,9 @@ class VesperStore(context: Context) {
             put("lyricsOffsetMs", state.lyricsOffsetMs)
             put("autoUpdateDelayMinutes", state.autoUpdateDelayMinutes)
             put("hasSeenIntro", state.hasSeenIntro)
+            put("pendingInstallVersionCode", state.pendingInstallVersionCode)
+            put("pendingInstallVersionName", state.pendingInstallVersionName)
+            put("pendingInstallNotes", state.pendingInstallNotes.take(3_000))
             put("recent", state.recent.take(24).toJsonArray())
             put("likes", state.likes.toJsonArray())
             put("offlineTracks", state.offlineTracks.toJsonArray())

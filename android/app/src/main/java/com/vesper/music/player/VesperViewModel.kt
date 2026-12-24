@@ -3,9 +3,11 @@ package com.vesper.music.player
 import android.app.Application
 import android.app.DownloadManager
 import android.content.ComponentName
+import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,6 +50,16 @@ enum class RepeatMode { OFF, ALL, ONE }
 enum class HzPanelTab(val label: String) { LYRICS("Lyrics"), CONTROLS("Controls"), QUEUE("Queue"), EQ("EQ") }
 enum class LyricsStyle(val label: String) { KARAOKE("Karaoke"), WAVES("Waves"), CONSTELLATION("Constellation"), MINIMAL("Minimal") }
 enum class VtDrawerMode { NONE, LYRICS, QUEUE, EQ }
+enum class UpdateDownloadStatus { QUEUED, DOWNLOADING, READY, FAILED }
+
+data class UpdateDownloadState(
+    val update: VesperUpdate,
+    val downloadId: Long? = null,
+    val status: UpdateDownloadStatus = UpdateDownloadStatus.QUEUED,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val error: String? = null,
+)
 
 data class VesperUiState(
     val showSplash: Boolean = true,
@@ -92,6 +104,9 @@ data class VesperUiState(
     val toast: String? = null,
     val availableUpdate: VesperUpdate? = null,
     val showUpdatePrompt: Boolean = false,
+    val updateDownload: UpdateDownloadState? = null,
+    val showUpdateDownload: Boolean = false,
+    val showWhatsNew: Boolean = false,
     val showWelcomeGuide: Boolean = false,
 )
 
@@ -244,8 +259,21 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissSplash() = _ui.update {
-        it.copy(showSplash = false, showWelcomeGuide = !it.persisted.hasSeenIntro, showUpdatePrompt = it.persisted.hasSeenIntro && it.availableUpdate != null)
+    fun dismissSplash() {
+        val installedUpdate = _ui.value.persisted.pendingInstallVersionCode in 1..BuildConfig.VERSION_CODE
+        _ui.update {
+            it.copy(
+                showSplash = false,
+                showWhatsNew = installedUpdate,
+                showWelcomeGuide = !installedUpdate && !it.persisted.hasSeenIntro,
+                showUpdatePrompt = !installedUpdate && it.persisted.hasSeenIntro && it.availableUpdate != null,
+            )
+        }
+    }
+    fun dismissWhatsNew() {
+        val updated = _ui.value.persisted.copy(pendingInstallVersionCode = 0, pendingInstallVersionName = "", pendingInstallNotes = "")
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated, showWhatsNew = false, showUpdatePrompt = it.availableUpdate != null && updated.hasSeenIntro) }
     }
     fun dismissWelcomeGuide() {
         val updated = _ui.value.persisted.copy(hasSeenIntro = true)
@@ -318,6 +346,8 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var updateJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var installAfterPermissionGranted = false
     private var updateCheckStarted = false
     fun checkForUpdate(force: Boolean = false) {
         if (updateCheckStarted && !force) return
@@ -348,22 +378,119 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadAvailableUpdate() {
         updateJob?.cancel()
-        _ui.value.availableUpdate?.let(::downloadUpdate)
+        _ui.value.availableUpdate?.let { downloadUpdate(it, showProgress = true) }
         dismissUpdatePrompt()
     }
 
-    private fun downloadUpdate(update: VesperUpdate) {
+    private fun downloadUpdate(update: VesperUpdate, showProgress: Boolean = true) {
+        val manager = getApplication<Application>().getSystemService(DownloadManager::class.java)
+        _ui.update { it.copy(updateDownload = UpdateDownloadState(update), showUpdateDownload = showProgress) }
         runCatching {
             val request = DownloadManager.Request(Uri.parse(update.apkUrl))
                 .setTitle(update.versionName)
-                .setDescription("Vesper update APK. Tap the download notification to install.")
+                .setDescription("Downloading update inside Vesper")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vesper-${update.versionCode}.apk")
-            val manager = getApplication<Application>().getSystemService(DownloadManager::class.java)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vesper-${update.versionCode}-${System.currentTimeMillis()}.apk")
             manager.enqueue(request)
-            showToast("Downloading ${update.versionName}; Android will ask before installing")
-        }.onFailure { showToast("Couldn't start update download") }
+        }.onSuccess { id ->
+            _ui.update { it.copy(updateDownload = UpdateDownloadState(update, id, UpdateDownloadStatus.DOWNLOADING)) }
+            updateDownloadJob?.cancel()
+            updateDownloadJob = viewModelScope.launch { watchUpdateDownload(manager, id, update) }
+        }.onFailure {
+            _ui.update { it.copy(updateDownload = UpdateDownloadState(update, status = UpdateDownloadStatus.FAILED, error = "Couldn't start the download. Check your connection and try again.")) }
+        }
+    }
+
+    private suspend fun watchUpdateDownload(manager: DownloadManager, id: Long, update: VesperUpdate) {
+        while (true) {
+            val snapshot = runCatching {
+                manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                    if (cursor == null || !cursor.moveToFirst()) null
+                    else {
+                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        Triple(status, downloaded to total, reason)
+                    }
+                }
+            }.getOrNull()
+            if (snapshot == null) {
+                _ui.update { it.copy(updateDownload = UpdateDownloadState(update, id, UpdateDownloadStatus.FAILED, error = "Download status is unavailable. Try downloading again.")) }
+                return
+            }
+            val (status, sizes, reason) = snapshot
+            val (downloaded, total) = sizes
+            when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    _ui.update { it.copy(updateDownload = UpdateDownloadState(update, id, UpdateDownloadStatus.READY, downloaded, total)) }
+                    return
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    _ui.update { it.copy(updateDownload = UpdateDownloadState(update, id, UpdateDownloadStatus.FAILED, downloaded, total, "Download failed ($reason). Check your connection and retry.")) }
+                    return
+                }
+                else -> _ui.update { it.copy(updateDownload = UpdateDownloadState(update, id, UpdateDownloadStatus.DOWNLOADING, downloaded, total)) }
+            }
+            delay(500L)
+        }
+    }
+
+    fun closeUpdateDownload() = _ui.update { it.copy(showUpdateDownload = false) }
+
+    fun retryUpdateDownload() {
+        val update = _ui.value.updateDownload?.update ?: return
+        updateDownloadJob?.cancel()
+        _ui.update { it.copy(updateDownload = null) }
+        downloadUpdate(update, showProgress = true)
+    }
+
+    fun installDownloadedUpdate() {
+        val download = _ui.value.updateDownload ?: return
+        val id = download.downloadId ?: return
+        if (download.status != UpdateDownloadStatus.READY) return
+        val app = getApplication<Application>()
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            installAfterPermissionGranted = true
+            val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(settingsIntent)
+            return
+        }
+        launchDownloadedInstaller(app.getSystemService(DownloadManager::class.java), id, download.update)
+    }
+
+    fun onHostResume() {
+        if (!installAfterPermissionGranted) return
+        installAfterPermissionGranted = false
+        val app = getApplication<Application>()
+        if (!app.packageManager.canRequestPackageInstalls()) return
+        val download = _ui.value.updateDownload ?: return
+        val id = download.downloadId ?: return
+        launchDownloadedInstaller(app.getSystemService(DownloadManager::class.java), id, download.update)
+    }
+
+    private fun launchDownloadedInstaller(manager: DownloadManager, id: Long, update: VesperUpdate) {
+        val app = getApplication<Application>()
+        val apkUri = manager.getUriForDownloadedFile(id)
+        if (apkUri == null) {
+            _ui.update { it.copy(updateDownload = it.updateDownload?.copy(status = UpdateDownloadStatus.FAILED, error = "The downloaded APK is missing. Download it again.")) }
+            return
+        }
+        val updated = _ui.value.persisted.copy(
+            pendingInstallVersionCode = update.versionCode,
+            pendingInstallVersionName = update.versionName,
+            pendingInstallNotes = update.notes.take(3_000),
+        )
+        store.save(updated)
+        _ui.update { it.copy(persisted = updated) }
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+            .setDataAndType(apkUri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { app.startActivity(installIntent) }.onFailure {
+            _ui.update { state -> state.copy(updateDownload = state.updateDownload?.copy(error = "Android couldn't open the installer. Tap Install to try again.")) }
+        }
     }
     private fun updatePreferences(change: VesperPersistedState.() -> VesperPersistedState) {
         val updated = _ui.value.persisted.change()

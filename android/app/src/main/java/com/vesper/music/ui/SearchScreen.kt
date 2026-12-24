@@ -55,7 +55,7 @@ fun SearchScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 112.dp, bottom = 186.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 132.dp, bottom = 154.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
