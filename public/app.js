@@ -259,7 +259,7 @@ function startDemoTrack(t){
 function shiftHue(hexShiftBase){return hexShiftBase}
 async function applyPalette(url){
   const root=document.documentElement.style;
-  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#8c6542");root.setProperty("--a2","#c9a86a");return}
+  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#087cff");root.setProperty("--a2","#00a5ff");return}
   try{
     const img=new Image(); img.crossOrigin="anonymous"; img.referrerPolicy="no-referrer";
     await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
@@ -269,8 +269,8 @@ async function applyPalette(url){
     const avg=vn?[vR/vn,vG/vn,vB/vn]:[r/n,g/n,b/n];
     const css=c2=>`rgb(${c2.map(v=>Math.round(v)).join(",")})`;
     root.setProperty("--a1",css(avg));
-    root.setProperty("--a2",css([avg[0]*.55+201*.45,avg[1]*.55+168*.45,avg[2]*.55+106*.45]));
-  }catch(e){root.setProperty("--a1","#8c6542");root.setProperty("--a2","#c9a86a")}
+    root.setProperty("--a2",css([avg[0]*.55+0*.45,avg[1]*.55+165*.45,avg[2]*.55+255*.45]));
+  }catch(e){root.setProperty("--a1","#087cff");root.setProperty("--a2","#00a5ff")}
 }
 
 /* ============ track rendering ============ */

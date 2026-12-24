@@ -61,32 +61,31 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Classical Glass palette — ink, ivory and gold.
- * The adaptive artwork palette is still exposed through Violet/Sky/Pink so existing
- * artwork-reactive code paths keep working while the UI shifts to warm classical tones.
+ * Vesper adaptive glass palette — midnight blue, cyan and restrained violet.
+ * Artwork colors remain adaptive, but the base UI stays in the Vesper blue family.
  */
 object VesperColors {
-    val Ink = Color(0xFF070812)
-    val InkDeep = Color(0xFF04050B)
-    val Ink2 = Color(0xFF0D0F1E)
+    val Ink = Color(0xFF061329)
+    val InkDeep = Color(0xFF030B18)
+    val Ink2 = Color(0xFF07182F)
     val Bg = Ink
-    val Text = Color(0xFFF4EFE4)
+    val Text = Color(0xFFF3F7FF)
     val Ivory = Text
-    val TextDim = Color(0xFFA9A58F)
+    val TextDim = Color(0xFFA9BEDB)
     val Dim = TextDim
-    val TextFaint = Color(0xFF6F6C5E)
+    val TextFaint = Color(0xFF7089AA)
     val Faint = TextFaint
-    val Gold = Color(0xFFC9A86A)
-    val Gold2 = Color(0xFFE8CF9A)
+    val Gold = Color(0xFF087CFF)
+    val Gold2 = Color(0xFF00D8FF)
     val Violet get() = adaptivePalette.getOrElse(0) { Gold }
     val Sky get() = adaptivePalette.getOrElse(1) { Gold2 }
-    val Pink get() = adaptivePalette.getOrElse(2) { Color(0xFF9B7048) }
+    val Pink get() = adaptivePalette.getOrElse(2) { Color(0xFF725BFF) }
     val Emerald = Color(0xFF43E08A)
-    val Amber = Color(0xFFE8CF9A)
-    val Line = Color(0x1FF4EFE4)
-    val Line2 = Color(0x38F4EFE4)
-    val InkOnGold = Color(0xFF171207)
-    val DefaultPalette = listOf(Color(0xFFC9A86A), Color(0xFF9B7048), Color(0xFF30251D))
+    val Amber = Color(0xFF00A5FF)
+    val Line = Color(0x26A9BEDB)
+    val Line2 = Color(0x3D00D8FF)
+    val InkOnGold = Color(0xFF041226)
+    val DefaultPalette = listOf(Color(0xFF087CFF), Color(0xFF00A5FF), Color(0xFF00D8FF))
     private var adaptivePalette by mutableStateOf(DefaultPalette)
     private var glassAlphaState by mutableStateOf(0.82f)
     private var atmosphereAlphaState by mutableStateOf(0.72f)
@@ -124,8 +123,7 @@ fun formatMs(ms: Long): String {
 }
 
 /**
- * Classical Glass panel: ink-tinted glass with an ivory fill, gold Fresnel rim and a
- * quiet top specular sheen. Keeps the existing adaptive intensity/transition settings.
+ * Vesper liquid glass panel: midnight-blue glass with a restrained cyan Fresnel rim.
  */
 fun Modifier.liquidGlass(
     cornerRadius: Dp = 24.dp,
@@ -142,8 +140,8 @@ fun Modifier.liquidGlass(
         .background(
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFFF4EFE4).copy(alpha = 0.105f * alphaBoost * intensity),
-                    0.48f to Color(0xFFF4EFE4).copy(alpha = 0.052f * alphaBoost * intensity),
+                    0.0f to Color(0xFFF3F7FF).copy(alpha = 0.105f * alphaBoost * intensity),
+                    0.48f to Color(0xFFF3F7FF).copy(alpha = 0.052f * alphaBoost * intensity),
                     1.0f to Color(0xFF0D0F1E).copy(alpha = 0.58f),
                 )
             )
@@ -154,7 +152,7 @@ fun Modifier.liquidGlass(
             // Warm top specular sheen
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    0f to Color(0xFFFFF6E4).copy(alpha = 0.20f * alphaBoost),
+                    0f to Color(0xFFEAF7FF).copy(alpha = 0.20f * alphaBoost),
                     0.3f to Color.Transparent,
                 ),
                 cornerRadius = cr,
@@ -164,9 +162,9 @@ fun Modifier.liquidGlass(
                 brush = Brush.sweepGradient(
                     0.0f to VesperColors.Gold2.copy(alpha = 0.60f),
                     0.18f to auraColor.copy(alpha = 0.24f),
-                    0.36f to Color(0xFFF4EFE4).copy(alpha = 0.16f),
+                    0.36f to Color(0xFFF3F7FF).copy(alpha = 0.16f),
                     0.52f to goldColor.copy(alpha = 0.40f),
-                    0.70f to Color(0xFFF4EFE4).copy(alpha = 0.20f),
+                    0.70f to Color(0xFFF3F7FF).copy(alpha = 0.20f),
                     0.84f to auraColor.copy(alpha = 0.22f),
                     1.0f to VesperColors.Gold2.copy(alpha = 0.60f),
                 ),
@@ -177,8 +175,7 @@ fun Modifier.liquidGlass(
 }
 
 /**
- * Heavy frosted panel for Lyrics, Queue and EQ — warm ivory scatter, etched grain and a
- * thick classical bevel rim.
+ * Heavy frosted panel for Lyrics, Queue and EQ — cool blue scatter with subtle grain.
  */
 fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
@@ -188,16 +185,16 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
         .clip(shape)
         .background(
             Brush.linearGradient(
-                0f to Color(0xFFF4EFE4).copy(alpha = 0.18f * intensity),
-                0.46f to Color(0xFFE9E2D2).copy(alpha = 0.11f * intensity),
-                1f to Color(0xFF1A1610).copy(alpha = 0.52f),
+                0f to Color(0xFFF3F7FF).copy(alpha = 0.18f * intensity),
+                0.46f to Color(0xFFD9E8F8).copy(alpha = 0.11f * intensity),
+                1f to Color(0xFF07182F).copy(alpha = 0.52f),
             )
         )
         .drawBehind {
             // Warm parchment diffuse lobe (top-left)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFF4DC).copy(alpha = 0.20f), Color(0xFFFFF4DC).copy(alpha = 0.05f), Color.Transparent),
+                    colors = listOf(Color(0xFFDFF8FF).copy(alpha = 0.20f), Color(0xFFDFF8FF).copy(alpha = 0.05f), Color.Transparent),
                     center = Offset(size.width * 0.24f, size.height * 0.12f),
                     radius = size.maxDimension * 0.86f,
                 ),
@@ -238,7 +235,7 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
             drawRoundRect(
                 brush = Brush.sweepGradient(
                     0.0f to VesperColors.Gold2.copy(alpha = 0.52f),
-                    0.22f to Color(0xFFF4EFE4).copy(alpha = 0.30f),
+                    0.22f to Color(0xFFF3F7FF).copy(alpha = 0.30f),
                     0.50f to VesperColors.Gold.copy(alpha = 0.26f),
                     0.78f to VesperColors.Sky.copy(alpha = 0.24f),
                     1.0f to VesperColors.Gold2.copy(alpha = 0.52f),

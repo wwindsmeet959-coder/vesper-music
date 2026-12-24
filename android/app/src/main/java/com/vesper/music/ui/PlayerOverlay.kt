@@ -347,7 +347,7 @@ private fun HorizontalPlayerStage(
     ) {
         // LEFT: Real Liquid Glass Square + Spinning Vinyl Disc + Animated Tonearm
         Column(
-            modifier = Modifier.weight(0.42f).fillMaxHeight(),
+            modifier = Modifier.weight(0.38f).fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -397,7 +397,7 @@ private fun HorizontalPlayerStage(
                         url = track?.imageUrl,
                         fallbackTitle = track?.title ?: "Vesper",
                         modifier = Modifier
-                            .fillMaxSize(0.46f)
+                            .fillMaxSize(0.40f)
                             .clip(CircleShape)
                             .border(2.5.dp, Color.White.copy(alpha = 0.38f), CircleShape),
                     )
@@ -460,7 +460,7 @@ private fun HorizontalPlayerStage(
         // RIGHT: Highly Frosted Roughed Glass Panel (Lyrics / Controls / Queue / EQ)
         Column(
             modifier = Modifier
-                .weight(0.58f)
+                .weight(0.62f)
                 .fillMaxHeight()
                 .frostedRoughPanel(cornerRadius = 30.dp)
                 .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -845,16 +845,16 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                             Text(
                                 text = if (active && ui.lyricsStyle == LyricsStyle.WAVE) "♪  ${line.text}" else line.text,
                                 color = if (active) activeColor else Color.White.copy(alpha = when (ui.lyricsStyle) {
-                                    LyricsStyle.HALO -> 0.22f
-                                    LyricsStyle.MINIMAL -> 0.48f
-                                    else -> 0.34f
+                                    LyricsStyle.HALO -> 0.28f
+                                    LyricsStyle.MINIMAL -> 0.52f
+                                    else -> 0.42f
                                 }),
                                 fontSize = when (ui.lyricsStyle) {
-                                    LyricsStyle.VERSE -> if (active) 23.sp else 15.sp
-                                    LyricsStyle.WAVE -> if (active) 22.sp else 15.sp
-                                    LyricsStyle.HALO -> if (active) 27.sp else 14.sp
-                                    LyricsStyle.CONSTELLATION -> if (active) 20.sp else 14.sp
-                                    LyricsStyle.MINIMAL -> if (active) 18.sp else 15.sp
+                                    LyricsStyle.VERSE -> if (active) 24.sp else 16.sp
+                                    LyricsStyle.WAVE -> if (active) 23.sp else 16.sp
+                                    LyricsStyle.HALO -> if (active) 28.sp else 15.sp
+                                    LyricsStyle.CONSTELLATION -> if (active) 21.sp else 15.sp
+                                    LyricsStyle.MINIMAL -> if (active) 19.sp else 16.sp
                                 },
                                 fontFamily = if (ui.lyricsStyle == LyricsStyle.VERSE || ui.lyricsStyle == LyricsStyle.HALO) VesperFonts.Serif else VesperFonts.Sans,
                                 fontWeight = if (active && ui.lyricsStyle != LyricsStyle.MINIMAL) FontWeight.Bold else FontWeight.Medium,
