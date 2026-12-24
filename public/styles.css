@@ -563,48 +563,6 @@ input[type=range].seek::-moz-range-thumb{border-color:var(--cyan)}
 .lstyle-Wave .lline{color:rgba(169,190,219,.38);font-size:clamp(17px,1.8vw,23px)}
 .lstyle-Wave .lline.on{color:#f3f7ff}
 .lstyle-Minimal .lline{color:rgba(169,190,219,.42);border-left-color:transparent}
-
-/* Responsive desktop player: square artwork stays compact and lyrics keep room. */
-body.desktop #player{background:linear-gradient(145deg,rgba(5,17,36,.97),rgba(2,8,19,.985))}
-body.desktop .pl-body{padding:clamp(14px,2.2vh,26px) clamp(20px,3vw,48px) 24px}
-body.desktop .stage-h{grid-template-columns:minmax(280px,36%) minmax(0,1fr);gap:clamp(16px,2.3vw,38px)}
-body.desktop .h-left{justify-content:center;overflow:hidden;padding:4px 0}
-body.desktop .h-left .desktop-artwork-frame{
-  width:min(31vh, min(27vw, 320px));max-width:100%;aspect-ratio:1;padding:clamp(10px,1.6vw,18px);
-  border-radius:clamp(20px,2vw,30px);background:linear-gradient(145deg,rgba(15,39,68,.72),rgba(4,15,32,.66));
-  border:1px solid rgba(148,190,232,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 22px 54px rgba(0,0,0,.38);
-}
-body.desktop .h-left .desktop-artwork{position:relative;inset:auto;width:100%;height:100%;border-radius:clamp(13px,1.5vw,22px);background:rgba(3,11,24,.28);box-shadow:0 12px 30px rgba(0,0,0,.3);animation:none}
-body.desktop .h-left .desktop-artwork .lbl{inset:0;border-radius:inherit;background:linear-gradient(145deg,var(--a1),#07182f 58%,var(--a2))}
-body.desktop .h-left .desktop-artwork .lbl img{object-fit:cover}
-body.desktop .h-left h2{margin:clamp(8px,1.4vh,16px) 4px 2px!important;font-size:clamp(20px,1.8vw,30px)!important}
-body.desktop .h-left .h-actions{margin-top:8px}
-body.desktop .h-left .viz{height:20px;margin-top:8px!important}
-body.desktop .h-left .seekwrap{margin-top:5px!important}
-body.desktop .h-left .transport{margin-top:4px!important}
-body.desktop .h-left .dockrow{margin-top:7px}
-body.desktop .hpanel{min-width:0;min-height:0;padding:clamp(14px,1.8vw,26px);background:linear-gradient(145deg,rgba(12,31,56,.68),rgba(4,14,29,.58));border-color:rgba(155,193,230,.14)}
-body.desktop .hpage{min-height:0}
-body.desktop #hPageLyrics #lyricsBox{padding:clamp(12px,2vw,28px) clamp(10px,1.5vw,22px) 34px}
-body.desktop #hPageLyrics .lline{max-width:100%;line-height:1.38}
-body.desktop #hPageLyrics .lline.on{color:#f4f8ff;text-shadow:0 0 24px color-mix(in srgb,var(--a1),transparent 80%)}
-@media (max-width:1120px){
-  body.desktop .stage-h{grid-template-columns:minmax(250px,39%) minmax(0,1fr);gap:14px}
-  body.desktop .pl-body{padding-inline:20px}
-  body.desktop .h-left .desktop-artwork-frame{width:min(28vh,240px)}
-  body.desktop .hpanel{padding:14px}
-}
-@media (max-height:650px){
-  body.desktop .pl-head{padding-top:10px;padding-bottom:3px}
-  body.desktop .pl-body{padding-top:8px;padding-bottom:12px}
-  body.desktop .h-left .desktop-artwork-frame{width:min(24vh,220px)}
-  body.desktop .h-left .h-actions,body.desktop .h-left .dockrow{margin-top:4px}
-  body.desktop .h-left .viz{display:none}
-  body.desktop .hpanel{padding-block:10px}
-}
-@media (prefers-reduced-motion:reduce){
-  body.desktop .stage-h *,body.desktop #miniplayer{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
-}
 .lstyle-Minimal .lline.on{color:#f3f7ff;border-left-color:var(--cyan);background:linear-gradient(90deg,rgba(0,216,255,.08),transparent 70%)}
 .lstyle-Constellation .lline.on{color:var(--cyan)}
 .lstyle-Constellation .lline.on .ltxt{border-bottom-color:var(--blue)}
@@ -628,3 +586,83 @@ body.desktop{background:#030b18}
 body.desktop::before{background:radial-gradient(1000px 680px at 72% 88%,rgba(0,216,255,.08),transparent 65%),radial-gradient(880px 600px at 22% -20%,rgba(8,124,255,.12),transparent 65%)}
 body.desktop #app{background:#061329}
 body.desktop #player{background:linear-gradient(145deg,rgba(6,19,41,.96),rgba(3,11,24,.99))}
+
+/* Vesper monochrome Liquid Glass refresh — artwork supplies the only colour. */
+:root{
+  color-scheme:dark;
+  --ink:#050505;--ink2:#101010;--ivory:#f7f7f7;--dim:#b8b8b8;--faint:#858585;
+  --gold:#f1f1f1;--gold2:#ffffff;--violet:#c9c9c9;
+  --line:rgba(255,255,255,.13);--line2:rgba(255,255,255,.27);
+  --glass:rgba(255,255,255,calc(.025 + var(--glass-strength,.62)*.075));
+  --glass2:rgba(255,255,255,calc(.05 + var(--glass-strength,.62)*.12));
+  --blur:calc(8px + var(--glass-strength,.62)*28px);
+  --a1:#777;--a2:#b0b0b0;
+}
+body{background:#030303;color:#f7f7f7}
+body::before{background:radial-gradient(900px 700px at 50% 110%,rgba(255,255,255,.035),transparent 65%),linear-gradient(180deg,#050505,#080808 65%,#020202)}
+#app{background:#050505}
+#aurora{opacity:.72;transition:opacity .6s ease}
+#aurora i{filter:blur(92px);opacity:.28;transition:background 1.4s ease,opacity 1.4s ease}
+#aurora i:nth-child(1){background:radial-gradient(circle,var(--a1),transparent 68%)}
+#aurora i:nth-child(2){background:radial-gradient(circle,var(--a2),transparent 68%);opacity:.22}
+#aurora i:nth-child(3){background:radial-gradient(circle,var(--a1),transparent 68%);opacity:.18}
+.glass{background:linear-gradient(145deg,rgba(255,255,255,calc(.025 + var(--glass-strength,.62)*.075)),rgba(255,255,255,calc(.012 + var(--glass-strength,.62)*.035)));backdrop-filter:blur(var(--blur)) saturate(1.12);-webkit-backdrop-filter:blur(var(--blur)) saturate(1.12);border-color:var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.025),0 20px 55px rgba(0,0,0,.42)}
+.eyebrow,.pl-head .mid b,.dockbtn.on,.mini.gold,.pillbtn.on{color:#fff}
+.avatar{color:#050505;background:linear-gradient(145deg,#fff,#aaa);border-color:rgba(255,255,255,.55)}
+.goldbtn,.bigplay{color:#050505;background:linear-gradient(145deg,#fff,#c8c8c8);box-shadow:0 12px 32px rgba(255,255,255,.12),inset 0 1px 0 #fff}
+.ghostbtn,.chip,.pillbtn,.mini{border-color:rgba(255,255,255,.18)}
+.hero{background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.018) 58%,rgba(255,255,255,.055));border-color:rgba(255,255,255,.15)}
+.mix .rn,.trow .num{color:#ddd}
+#player{background:linear-gradient(145deg,rgba(10,10,10,.94),rgba(2,2,2,.985))}
+#player::after{background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.94) 78%)}
+#plBackdrop{opacity:.28;filter:blur(72px) saturate(1.22);transition:filter 1s ease,opacity 1s ease}
+#artCard{box-shadow:0 34px 90px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.28)}
+.stage .artist{color:#bcbcbc}
+.viz i{background:linear-gradient(180deg,#fff,#777)}
+input[type=range].seek::-webkit-slider-runnable-track,input[type=range].vol::-webkit-slider-runnable-track,input[type=range].eq::-webkit-slider-runnable-track{background:linear-gradient(90deg,#eee var(--fill,0%),rgba(255,255,255,.15) var(--fill,0%))}
+input[type=range].seek::-webkit-slider-thumb,input[type=range].vol::-webkit-slider-thumb,input[type=range].eq::-webkit-slider-thumb{border-color:#fff}
+input[type=range].seek::-moz-range-progress,input[type=range].vol::-moz-range-progress,input[type=range].eq::-moz-range-progress{background:#eee}
+#navdock .lens{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.2)}
+#navdock button.on .ic{color:#fff}
+.dockbtn.on{border-color:rgba(255,255,255,.3)}
+#lyricsBox .lline.on,.lstyle-Verse .lline.on .w.now,.lstyle-Constellation .lline.on{color:#fff;text-shadow:0 0 28px rgba(255,255,255,.18)}
+.lstyle-Minimal .lline.on{border-left-color:#fff;background:linear-gradient(90deg,rgba(255,255,255,.09),transparent 70%)}
+.halo-glow{background:radial-gradient(ellipse,rgba(255,255,255,.2),transparent 70%)}
+.qrow.cur{background:rgba(255,255,255,.07);box-shadow:inset 2px 0 0 #fff}
+.qrow .eqbars i{background:#fff}
+#splash{background:radial-gradient(ellipse at 50% 44%,rgba(255,255,255,.09),transparent 42%),#030303}
+.rings i,.rings i:nth-child(2),.rings i:nth-child(3){border-color:rgba(255,255,255,.34)}
+.rings b{color:#fff;border-color:rgba(255,255,255,.3)}
+#splashBar i{background:linear-gradient(90deg,#777,#fff)}
+body.desktop{background:#030303}
+body.desktop::before{background:radial-gradient(900px 650px at 70% 90%,rgba(255,255,255,.035),transparent 65%)}
+body.desktop #app{background:#050505}
+body.desktop #player{background:linear-gradient(145deg,rgba(10,10,10,.97),rgba(2,2,2,.99))}
+.glass-strength{padding:0 4px 14px}
+.strength-label,.strength-scale{display:flex;justify-content:space-between;align-items:center}
+.strength-label{font-size:12px;color:#ddd;margin:0 0 8px}
+.strength-label output{font-variant-numeric:tabular-nums;color:#fff;font-weight:700}
+.strength-scale{font-size:10px;color:#888;margin-top:3px}
+#glassStrength{width:100%;height:22px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer}
+#glassStrength::-webkit-slider-runnable-track{height:4px;border-radius:9px;background:linear-gradient(90deg,#fff var(--fill,62%),rgba(255,255,255,.17) var(--fill,62%))}
+#glassStrength::-webkit-slider-thumb{appearance:none;width:17px;height:17px;border-radius:50%;background:#fff;border:2px solid #aaa;margin-top:-6.5px;box-shadow:0 2px 12px #000}
+#glassStrength::-moz-range-track{height:4px;border-radius:9px;background:rgba(255,255,255,.17)}
+#glassStrength::-moz-range-progress{height:4px;background:#fff;border-radius:9px}
+#glassStrength::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #aaa}
+@media(prefers-reduced-motion:reduce){#aurora i,.glass,#plBackdrop{transition:none!important}}
+/* Lyrics as a quiet, cinematic reading space rather than a flat transcript. */
+#hPageLyrics,#paneLyrics{position:relative}
+#lyricsBox{padding:clamp(14px,3vw,34px) clamp(8px,2vw,22px) 42px;scroll-padding-block:42%;}
+#lyricsBox .lline{max-width:900px;margin:0 auto 8px;padding:9px 14px;border-radius:14px;line-height:1.48;letter-spacing:-.018em;transform-origin:left center}
+.lstyle-Verse .lline{font-size:clamp(19px,2.5vw,31px);font-weight:560;opacity:.34;filter:blur(.15px)}
+.lstyle-Verse .lline.on{opacity:1;transform:scale(1.015);background:linear-gradient(90deg,rgba(255,255,255,.075),transparent 82%);box-shadow:inset 2px 0 rgba(255,255,255,.8)}
+.lstyle-Wave .lline{font-size:clamp(18px,2vw,26px);font-weight:650;letter-spacing:-.035em;opacity:.3;transform:translateX(10px)}
+.lstyle-Wave .lline.on{opacity:1;transform:translateX(0);text-shadow:0 8px 30px rgba(255,255,255,.12)}
+.lstyle-Constellation .lline{font-family:var(--serif);font-size:clamp(18px,2.1vw,28px);opacity:.36;padding-block:12px}
+.lstyle-Constellation .lline.on{opacity:1;letter-spacing:.005em}
+.lstyle-Minimal .lline{font-size:clamp(16px,1.5vw,20px);padding:12px 16px;opacity:.4}
+.lstyle-Minimal .lline.on{opacity:1;border-left:1px solid #fff;border-radius:0 12px 12px 0}
+.lstyle-Verse .lline .w.now,.lstyle-Wave .lline .w.now{color:#fff;text-shadow:0 0 20px rgba(255,255,255,.35)}
+#lyricsBox .lline:not(.on){transition:opacity .45s ease,transform .45s cubic-bezier(.2,.8,.2,1),filter .45s ease}
+#lyricsBox .lline.on{transition:opacity .35s ease,transform .55s cubic-bezier(.2,.8,.2,1),background .5s ease}
+@media(orientation:landscape) and (min-width:700px){#hPageLyrics #lyricsBox{padding:18px 18px 48px}#hPageLyrics .lstyle-Verse .lline{font-size:clamp(19px,2vw,29px)}}

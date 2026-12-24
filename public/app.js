@@ -39,7 +39,7 @@ async function connect(){
 const LS_KEY="vesper_state_v2";
 const defaults={userName:"Vesper Listener",quality:"auto",likes:[],playlists:[],recent:[],playCounts:{},artistStats:{},dailyActivity:{},totalPlays:0,totalSeconds:0,streakCount:1,streakLastDate:new Date().toISOString().slice(0,10),recentSearches:[],
   playHours:{},
-  settings:{dynamicTheme:true,glass:"balanced",atmosphere:"balanced",reduceMotion:false,notifLyrics:true,history:true,lyricsStyle:"Verse",lyricsOffset:0,lyricsScale:1,autoplaySimilar:false,eqEnabled:false,eqPreset:"flat",eqGains:[0,0,0,0,0],crossfade:false,volume:0.9},
+  settings:{dynamicTheme:true,glass:"balanced",glassStrength:62,atmosphere:"balanced",reduceMotion:false,notifLyrics:true,history:true,lyricsStyle:"Verse",lyricsOffset:0,lyricsScale:1,autoplaySimilar:false,eqEnabled:false,eqPreset:"flat",eqGains:[0,0,0,0,0],crossfade:false,volume:0.9},
   lastQueue:[],lastQueueIndex:-1,lastPositionMs:0};
 let P; try{P={...structuredClone(defaults),...JSON.parse(localStorage.getItem(LS_KEY)||"{}")}; P.settings={...defaults.settings,...(JSON.parse(localStorage.getItem(LS_KEY)||"{}").settings||{})}}catch(e){P=structuredClone(defaults)}
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(P))}catch(e){}}
@@ -137,8 +137,6 @@ function syncDesktopIsland(force=false){
     title:track?.title||"",
     artist:track?artistOf(track):"",
     artwork:track?.image||track?._alt?.image||"",
-    accent:getComputedStyle(document.documentElement).getPropertyValue("--a1").trim()||"#087cff",
-    accentSecondary:getComputedStyle(document.documentElement).getPropertyValue("--a2").trim()||"#00a5ff",
     lyric:lyric||(!track?"":"Lyrics unavailable"),
     position:mt(),
     duration:mdur(),
@@ -261,7 +259,7 @@ function startDemoTrack(t){
 function shiftHue(hexShiftBase){return hexShiftBase}
 async function applyPalette(url){
   const root=document.documentElement.style;
-  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#087cff");root.setProperty("--a2","#00a5ff");return}
+  if(!P.settings.dynamicTheme||!url){root.setProperty("--a1","#777777");root.setProperty("--a2","#b0b0b0");return}
   try{
     const img=new Image(); img.crossOrigin="anonymous"; img.referrerPolicy="no-referrer";
     await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
@@ -271,8 +269,8 @@ async function applyPalette(url){
     const avg=vn?[vR/vn,vG/vn,vB/vn]:[r/n,g/n,b/n];
     const css=c2=>`rgb(${c2.map(v=>Math.round(v)).join(",")})`;
     root.setProperty("--a1",css(avg));
-    root.setProperty("--a2",css([avg[0]*.55+0*.45,avg[1]*.55+165*.45,avg[2]*.55+255*.45]));
-  }catch(e){root.setProperty("--a1","#087cff");root.setProperty("--a2","#00a5ff")}
+    root.setProperty("--a2",css([avg[0]*.72+255*.28,avg[1]*.72+255*.28,avg[2]*.72+255*.28]));
+  }catch(e){root.setProperty("--a1","#777777");root.setProperty("--a2","#b0b0b0")}
 }
 
 /* ============ track rendering ============ */
@@ -1256,7 +1254,7 @@ function renderProfile(){
   $$("#qualityPills button").forEach(b=>b.classList.toggle("on",b.dataset.q===P.quality));
   $$("#glassPills button").forEach(b=>b.classList.toggle("on",b.dataset.g===P.settings.glass));
   $$("#atmosPills button").forEach(b=>b.classList.toggle("on",b.dataset.a===P.settings.atmosphere));
-  document.body.dataset.glass=P.settings.glass; document.body.dataset.atmos=P.settings.atmosphere; document.body.dataset.motion=P.settings.reduceMotion?"reduced":"full";
+  document.body.dataset.glass=P.settings.glass; document.body.dataset.atmos=P.settings.atmosphere; document.documentElement.style.setProperty("--glass-strength",String(clamp(Number(P.settings.glassStrength??62),0,100)/100)); const gs=$("#glassStrength"); if(gs){gs.value=String(P.settings.glassStrength??62); gs.style.setProperty("--fill",gs.value+"%"); const out=$("#glassStrengthValue"); if(out)out.value=gs.value+"%";} document.body.dataset.motion=P.settings.reduceMotion?"reduced":"full";
 }
 /* sheets & modals */
 function openSheet(){$("#modal").classList.add("open")}
@@ -1399,7 +1397,8 @@ dz.addEventListener("drop",e=>importFiles(e.dataTransfer.files));
 /* profile wiring */
 $("#editNameBtn").addEventListener("click",openEditName);
 $$("#qualityPills button").forEach(b=>b.addEventListener("click",()=>{P.quality=b.dataset.q;save();renderProfile();toast("Quality · "+(P.quality==="auto"?"Auto":P.quality+" kbps"))}));
-$$("#glassPills button").forEach(b=>b.addEventListener("click",()=>{P.settings.glass=b.dataset.g;save();renderProfile()}));
+$$("#glassPills button").forEach(b=>b.addEventListener("click",()=>{P.settings.glass=b.dataset.g;P.settings.glassStrength=b.dataset.g==="calm"?18:b.dataset.g==="rich"?88:62;save();renderProfile()}));
+const glassStrengthInput=$("#glassStrength"); if(glassStrengthInput){glassStrengthInput.addEventListener("input",()=>{const v=Number(glassStrengthInput.value);P.settings.glassStrength=v;P.settings.glass=v<34?"calm":v>76?"rich":"balanced";document.documentElement.style.setProperty("--glass-strength",String(v/100));glassStrengthInput.style.setProperty("--fill",v+"%");const out=$("#glassStrengthValue");if(out)out.value=v+"%";save();$$("#glassPills button").forEach(b=>b.classList.toggle("on",b.dataset.g===P.settings.glass));});}
 $$("#atmosPills button").forEach(b=>b.addEventListener("click",()=>{P.settings.atmosphere=b.dataset.a;save();renderProfile()}));
 function bindToggle(id,key,after){
   $(id).addEventListener("click",()=>{P.settings[key]=!P.settings[key];save();renderProfile();if(after)after()});

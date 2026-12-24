@@ -14,9 +14,6 @@ function setExpanded(value) {
 }
 
 window.vesperIsland.onState((state) => {
-  const root = document.documentElement;
-  root.style.setProperty("--island-accent", state.accent || "#087cff");
-  root.style.setProperty("--island-accent-secondary", state.accentSecondary || "#00a5ff");
   title.textContent = state.title || "Nothing playing";
   artist.textContent = state.artist || "Vesper";
   lyricText.textContent = state.lyric || "Lyrics unavailable";

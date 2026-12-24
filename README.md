@@ -2,10 +2,10 @@
 
 Vesper is licensed under the GNU GPL, version 3. See [LICENSE](LICENSE).
 
-A triple-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YMusic Audio** live catalog merging, **LRCLIB** synced karaoke lyrics, and offline audio storage.
+A triple-source music player crafted in **monochrome Liquid Glass** with adjustable clear-to-frosted surfaces, restrained artwork-reactive ambient light, curved-edge Fresnel-inspired reflections, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius + YMusic Audio** live catalog merging, **LRCLIB** synced karaoke lyrics, and offline audio storage.
 
 ## Features
-- **Real Liquid Glass Physics**: Curved prismatic Fresnel rims, zenith top specular highlights, opposite-side bounce reflections, live light-source response (cursor & gyroscope on Web).
+- **Adaptive Liquid Glass**: Neutral black-and-white surfaces, adjustable transparency/frost strength, layered specular rims and soft reflections. Artwork colours are isolated to the ambient light field and transition with the active track. Web glass uses backdrop blur where supported and graceful translucent fallbacks elsewhere.
 - **Highly Frosted Roughed Glass Panels**: Heavy background scattering, procedural sandblasted micro-grain texture, broad GGX diffuse light lobes, and scroll-edge alpha dissolve on both **Lyrics** and **Queue**.
 - **Floating Glass Navigation + iOS Morphing Slider**: Tap, drag left ↔ right, magnified soft-glass lens while sliding, and **stand/dwell auto-switch** (`160ms`).
 - **Orientation-Driven Full Player** (no manual toggle):
@@ -14,7 +14,7 @@ A triple-source music player crafted in **Liquid Glass** with curved-edge Fresne
 - **Dynamic Music Sources**: JioSaavn, Audius, and **YMusic Audio** search in parallel. Search results are interleaved by provider so one large catalog response cannot hide the others; provider variants remain selectable. Android, Windows, Debian, and Arch Linux route selected YMusic tracks through the vendored GPL-3.0 YMusic player with audio-only SABR playback and platform-native FFmpeg/QuickJS support. A YMusic failure is reported against that result and never silently substitutes another provider. The video provider slot is separate and empty; video playback is disabled.
 - **Offline Vault**: Import local MP3, M4A, WAV, FLAC, or OGG files (IndexedDB on Web, SAF persisted URIs on Android).
 - **Profile & Streaks**: Big artist poster of your #1 most-listened artist, daily streak counter, 7-day listening pulse chart, Top Artists, Mostly Listened Songs, and editable listener name.
-- **Launch Splash Animation**: Concentric glass rings, orbiting orbs, animated waveform prism, and tap-to-skip.
+- **Launch & Identity**: Minimal V-prism mark, monochrome glass reveal and platform-specific app icons; splash remains tap-to-skip.
 
 ## Web App
 Requires Node 18+. Zero dependencies.
@@ -26,7 +26,7 @@ node server.mjs
 
 ## Desktop Apps (Windows, Debian, and Arch Linux)
 
-The desktop editions wrap the existing player and local music API in a native window. They use the wide artwork-and-controls player layout at every window shape, and keep the normal streaming, search, lyrics, and library features. Packaged Windows and Linux builds include the matching JVM runtime and the YMusic native audio engine, so YMusic playback does not depend on an external resolver or system Java installation.
+The desktop editions wrap the existing player and local music API in a native window. They use a dedicated wide artwork-and-controls layout, while Android keeps its orientation-aware portrait and landscape stages and the web layout adapts to touch and desktop widths, and keep the normal streaming, search, lyrics, and library features. Packaged Windows and Linux builds include the matching JVM runtime and the YMusic native audio engine, so YMusic playback does not depend on an external resolver or system Java installation.
 
 Every push to `main` creates desktop release assets alongside the Android APK:
 

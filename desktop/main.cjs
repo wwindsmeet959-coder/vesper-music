@@ -31,10 +31,10 @@ if (!hasSingleInstance) {
 
     mainWindow = new BrowserWindow({
       title: "Vesper",
-      width: 1360,
-      height: 860,
-      minWidth: 860,
-      minHeight: 540,
+      width: 1440,
+      height: 900,
+      minWidth: 980,
+      minHeight: 620,
       backgroundColor: "#050609",
       autoHideMenuBar: true,
       show: false,
@@ -48,7 +48,7 @@ if (!hasSingleInstance) {
 
     const islandBounds = () => {
       const display = screen.getDisplayMatching(mainWindow?.getBounds() || screen.getPrimaryDisplay().bounds);
-      const width = Math.min(islandExpanded ? 600 : 460, Math.max(320, display.workArea.width - 24));
+      const width = islandExpanded ? 600 : 460;
       const height = islandExpanded ? 190 : 82;
       return {
         x: Math.round(display.workArea.x + (display.workArea.width - width) / 2),

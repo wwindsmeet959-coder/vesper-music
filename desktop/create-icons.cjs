@@ -12,30 +12,28 @@ function roundedRectDistance(x, y, left, top, right, bottom, radius) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
 }
 
+function segmentDistance(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
 for (let y = 0; y < side; y++) {
   for (let x = 0; x < side; x++) {
     const i = (y * side + x) * 4;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    const heights = [112, 190, 272, 190, 112];
-    for (let bar = 0; bar < heights.length; bar++) {
-      const centerX = 126 + bar * 66;
-      const top = (side - heights[bar]) / 2;
-      const distance = roundedRectDistance(x, y, centerX, top, centerX + 36, top + heights[bar], 18);
-      if (distance <= 0) {
-        r = 255;
-        g = 255;
-        b = 255;
-      }
-    }
-    pixels[i] = clamp(r);
-    pixels[i + 1] = clamp(g);
-    pixels[i + 2] = clamp(b);
+    const left = segmentDistance(x, y, 132, 112, 256, 380);
+    const right = segmentDistance(x, y, 256, 380, 380, 112);
+    const innerLeft = segmentDistance(x, y, 190, 112, 256, 255);
+    const innerRight = segmentDistance(x, y, 256, 255, 322, 112);
+    const edge = Math.min(left, right);
+    const inner = Math.min(innerLeft, innerRight);
+    const mark = edge < 17 || (inner < 3 && y < 290);
+    const shine = edge < 22 && x < 256 ? 0.94 : 1;
+    pixels[i] = mark ? clamp(255 * shine) : 0;
+    pixels[i + 1] = mark ? clamp(255 * shine) : 0;
+    pixels[i + 2] = mark ? clamp(255 * shine) : 0;
     pixels[i + 3] = 255;
   }
 }
-
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;

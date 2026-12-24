@@ -60,32 +60,29 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Vesper adaptive glass palette — midnight blue, cyan and restrained violet.
- * Artwork colors remain adaptive, but the base UI stays in the Vesper blue family.
- */
+/** Neutral monochrome glass surfaces. Artwork colour is reserved for the ambient field. */
 object VesperColors {
-    val Ink = Color(0xFF061329)
-    val InkDeep = Color(0xFF030B18)
-    val Ink2 = Color(0xFF07182F)
+    val Ink = Color(0xFF050505)
+    val InkDeep = Color(0xFF020202)
+    val Ink2 = Color(0xFF101010)
     val Bg = Ink
     val Text = Color(0xFFF3F7FF)
     val Ivory = Text
-    val TextDim = Color(0xFFA9BEDB)
+    val TextDim = Color(0xFFB8B8B8)
     val Dim = TextDim
-    val TextFaint = Color(0xFF7089AA)
+    val TextFaint = Color(0xFF858585)
     val Faint = TextFaint
-    val Gold = Color(0xFF087CFF)
-    val Gold2 = Color(0xFF00D8FF)
+    val Gold = Color(0xFFF2F2F2)
+    val Gold2 = Color(0xFFFFFFFF)
     val Violet get() = adaptivePalette.getOrElse(0) { Gold }
     val Sky get() = adaptivePalette.getOrElse(1) { Gold2 }
-    val Pink get() = adaptivePalette.getOrElse(2) { Color(0xFF725BFF) }
+    val Pink get() = adaptivePalette.getOrElse(2) { Color(0xFFDDDDDD) }
     val Emerald = Color(0xFF43E08A)
-    val Amber = Color(0xFF00A5FF)
-    val Line = Color(0x26A9BEDB)
-    val Line2 = Color(0x3D00D8FF)
-    val InkOnGold = Color(0xFF041226)
-    val DefaultPalette = listOf(Color(0xFF087CFF), Color(0xFF00A5FF), Color(0xFF00D8FF))
+    val Amber = Color(0xFFBDBDBD)
+    val Line = Color(0x26FFFFFF)
+    val Line2 = Color(0x3DFFFFFF)
+    val InkOnGold = Color(0xFF050505)
+    val DefaultPalette = listOf(Color(0xFF777777), Color(0xFFAAAAAA), Color(0xFFDDDDDD))
     private var adaptivePalette by mutableStateOf(DefaultPalette)
     private var glassAlphaState by mutableStateOf(0.82f)
     private var atmosphereAlphaState by mutableStateOf(0.72f)
@@ -123,7 +120,7 @@ fun formatMs(ms: Long): String {
 }
 
 /**
- * Vesper liquid glass panel: midnight-blue glass with a restrained cyan Fresnel rim.
+ * Vesper liquid glass panel: neutral transparent surface with a soft monochrome Fresnel rim.
  */
 fun Modifier.liquidGlass(
     cornerRadius: Dp = 24.dp,
@@ -175,7 +172,7 @@ fun Modifier.liquidGlass(
 }
 
 /**
- * Heavy frosted panel for Lyrics, Queue and EQ — cool blue scatter with subtle grain.
+ * Heavy frosted panel for Lyrics, Queue and EQ — neutral light scatter with subtle grain.
  */
 fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
@@ -186,15 +183,15 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
         .background(
             Brush.linearGradient(
                 0f to Color(0xFFF3F7FF).copy(alpha = 0.18f * intensity),
-                0.46f to Color(0xFFD9E8F8).copy(alpha = 0.11f * intensity),
-                1f to Color(0xFF07182F).copy(alpha = 0.52f),
+                0.46f to Color(0xFFE8E8E8).copy(alpha = 0.11f * intensity),
+                1f to Color(0xFF101010).copy(alpha = 0.52f),
             )
         )
         .drawBehind {
             // Warm parchment diffuse lobe (top-left)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFDFF8FF).copy(alpha = 0.20f), Color(0xFFDFF8FF).copy(alpha = 0.05f), Color.Transparent),
+                    colors = listOf(Color(0xFFEAEAEA).copy(alpha = 0.20f), Color(0xFFEAEAEA).copy(alpha = 0.05f), Color.Transparent),
                     center = Offset(size.width * 0.24f, size.height * 0.12f),
                     radius = size.maxDimension * 0.86f,
                 ),

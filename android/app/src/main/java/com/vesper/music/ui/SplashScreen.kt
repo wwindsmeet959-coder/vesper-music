@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +50,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Minimal Classical Glass launch sequence — ink / ivory / gold with serif wordmark. */
+/** Monochrome Vesper glass-mark reveal with a restrained moving specular highlight. */
 @Composable
 fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     var started by remember { mutableStateOf(false) }
@@ -93,27 +94,22 @@ fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Canvas(Modifier.size(164.dp).scale(0.96f + reveal * 0.04f).alpha(reveal)) {
-                val barWidth = size.width * 0.108f
-                val gap = size.width * 0.062f
-                val total = barWidth * 5 + gap * 4
-                val left = (size.width - total) / 2f
-                val centerY = size.height / 2f
-                repeat(5) { i ->
-                    val wave = if (reduceMotion) 0.82f else 0.60f + 0.4f * ((sin(phase + i * 0.68f) + 1f) / 2f)
-                    val nominal = floatArrayOf(0.38f, 0.64f, 0.94f, 0.66f, 0.4f)[i]
-                    val barHeight = size.height * nominal * wave
-                    drawRoundRect(
-                        color = VesperColors.Gold2.copy(alpha = wave * 0.72f),
-                        topLeft = Offset(left + i * (barWidth + gap), centerY - barHeight / 2f),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(barWidth * 0.54f, barWidth * 0.54f),
-                    )
-                }
+                val left = Offset(size.width * 0.24f, size.height * 0.25f)
+                val bottom = Offset(size.width * 0.50f, size.height * 0.78f)
+                val right = Offset(size.width * 0.76f, size.height * 0.25f)
+                val stroke = size.width * 0.075f
+                val shimmer = if (reduceMotion) 0.72f else 0.48f + 0.42f * ((sin(phase) + 1f) / 2f)
                 drawCircle(
-                    color = VesperColors.Gold2.copy(alpha = 0.16f * reveal),
-                    radius = size.width * 0.48f,
+                    color = Color.White.copy(alpha = 0.035f * reveal),
+                    radius = size.width * (0.47f + shimmer * 0.015f),
                     style = Stroke(width = size.width * 0.006f),
                 )
+                drawLine(Color.White.copy(alpha = 0.24f * reveal), left, bottom, strokeWidth = stroke * 1.9f, cap = StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.24f * reveal), bottom, right, strokeWidth = stroke * 1.9f, cap = StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.96f * reveal), left, bottom, strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.96f * reveal), bottom, right, strokeWidth = stroke, cap = StrokeCap.Round)
+                val glintX = size.width * (0.24f + 0.52f * ((sin(phase) + 1f) / 2f))
+                drawCircle(Color.White.copy(alpha = shimmer * reveal), radius = size.width * 0.025f, center = Offset(glintX, size.height * 0.42f))
             }
             Spacer(Modifier.height(24.dp))
             Text(
@@ -126,7 +122,7 @@ fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "CLASSICAL GLASS",
+                text = "MUSIC, IN PURE FORM",
                 color = VesperColors.Text.copy(alpha = wordmark * 0.52f),
                 fontFamily = VesperFonts.Serif,
                 fontSize = 11.sp,

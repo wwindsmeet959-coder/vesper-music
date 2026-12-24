@@ -97,9 +97,9 @@
         <div class="pills" id="qualityPills" style="padding:4px 2px 14px">
           <button data-q="auto">Auto</button><button data-q="320">320 kbps</button><button data-q="160">160 kbps</button><button data-q="96">96 kbps</button>
         </div>
-        <div class="setrow"><div class="meta"><b>Dynamic artwork theme</b><p>The glass aura takes its colours from the current artwork.</p></div><button class="toggle" id="tglDynTheme" role="switch" aria-checked="true"></button></div>
+        <div class="setrow"><div class="meta"><b>Dynamic artwork theme</b><p>Only the ambient light field borrows colour from the current artwork; controls stay monochrome.</p></div><button class="toggle" id="tglDynTheme" role="switch" aria-checked="true"></button></div>
         <div class="setrow"><div class="meta"><b>Glass intensity</b><p>How much light the panels bend.</p></div></div>
-        <div class="pills" id="glassPills" style="padding:4px 2px 14px"><button data-g="calm">Calm</button><button data-g="balanced">Balanced</button><button data-g="rich">Rich</button></div>
+        <div class="pills" id="glassPills" style="padding:4px 2px 8px"><button data-g="calm">Clear</button><button data-g="balanced">Balanced</button><button data-g="rich">Frosted</button></div><div class="glass-strength"><div class="strength-label"><span>Glass strength</span><output id="glassStrengthValue">62%</output></div><input id="glassStrength" type="range" min="0" max="100" step="1" value="62" aria-label="Glass strength"><div class="strength-scale"><span>Transparent</span><span>Frosted</span></div></div>
         <div class="setrow"><div class="meta"><b>Atmosphere</b><p>How present the ambient aurora is.</p></div></div>
         <div class="pills" id="atmosPills" style="padding:4px 2px 16px"><button data-a="minimal">Minimal</button><button data-a="balanced">Balanced</button><button data-a="immersive">Immersive</button></div>
         <div class="setrow"><div class="meta"><b>Reduce motion</b><p>Calms spins, sweeps and transitions.</p></div><button class="toggle" id="tglMotion" role="switch" aria-checked="false"></button></div>
@@ -157,7 +157,7 @@
       <!-- horizontal stage -->
       <div class="stage stage-h" id="stageH" style="height:100%">
         <div class="h-left">
-          <div class="vinylwrap desktop-artwork-frame" id="vinylwrap"><div class="vinyl desktop-artwork"><div class="lbl"><img id="vinylImg" alt="Album artwork" referrerpolicy="no-referrer"></div></div></div>
+          <div class="vinylwrap" id="vinylwrap"><div class="vinyl" id="vinyl"><div class="lbl"><img id="vinylImg" alt="" referrerpolicy="no-referrer"></div><div class="hole"></div></div><div class="tonearm" id="tonearm"></div></div>
           <h2 class="serif" id="plTitleH" style="font-size:26px;margin:14px 6px 2px;font-weight:900;line-height:1.18;text-align:center">—</h2>
           <div class="artist" id="plArtistH" style="text-align:center">—</div>
           <button id="lyricPillH" class="glass"></button>

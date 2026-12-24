@@ -297,7 +297,7 @@ fun ProfileScreen(
                 Text("Listening & playback", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 PreferenceRow("Listening history", "Personalize your recents and insights", ui.persisted.historyEnabled, onHistoryEnabled)
                 PreferenceRow("Lyrics in media controls", "Show the current line on supported controls", ui.persisted.showLyricsInNotification, onNotificationLyrics)
-                PreferenceRow("Dynamic artwork theme", "Sample the current cover and tint the app atmosphere", ui.persisted.dynamicArtworkTheme, onDynamicTheme)
+                PreferenceRow("Dynamic artwork theme", "Use cover-art colour only in the soft ambient light behind the monochrome interface", ui.persisted.dynamicArtworkTheme, onDynamicTheme)
                 ThemeChoiceRow("Theme transition", ui.persisted.themeTransition, listOf("smooth", "fast", "instant"), onThemeTransition)
                 ThemeChoiceRow("Atmosphere", ui.persisted.themeAtmosphere, listOf("minimal", "balanced", "immersive"), onThemeAtmosphere)
                 ThemeChoiceRow("Glass intensity", ui.persisted.glassIntensity, listOf("low", "balanced", "high"), onGlassIntensity)

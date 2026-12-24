@@ -118,14 +118,7 @@ fun PlayerOverlay(
     onCycleAbLoop: () -> Unit,
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    // A landscape phone has little vertical room; reserve the wider tablet layout
-    // for windows that can actually support it.
-    val isTabletLandscape = isLandscape && (
-        configuration.smallestScreenWidthDp >= 600 ||
-            (configuration.screenWidthDp >= 840 && configuration.screenHeightDp >= 500)
-        )
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showAddPlDialog by remember { mutableStateOf(false) }
     var artworkPalette by remember(ui.currentTrack?.id) { mutableStateOf<List<Color>?>(null) }
     val playerPalette = artworkPalette ?: VesperColors.paletteFor(ui.currentTrack?.id).let { listOf(it.first, it.second, it.third) }
@@ -194,34 +187,8 @@ fun PlayerOverlay(
                 }
 
                 // Pure Orientation Switch
-                if (isTabletLandscape) {
+                if (isLandscape) {
                     HorizontalPlayerStage(
-                        ui = ui,
-                        artworkPalette = playerPalette,
-                        onTogglePlay = onTogglePlay,
-                        onNext = onNext,
-                        onPrev = onPrev,
-                        onSeekFraction = onSeekFraction,
-                        onSeekSeconds = onSeekSeconds,
-                        onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat,
-                        onCycleSpeed = onCycleSpeed,
-                        onCycleSleep = onCycleSleep,
-                        onSetVolume = onSetVolume,
-                        onToggleLike = onToggleLike,
-                        onSelectTab = onSelectHzTab,
-                        onSelectLyricsStyle = onSelectLyricsStyle,
-                        onPlayQueue = onPlayQueue,
-                        onApplyEqPreset = onApplyEqPreset,
-                        onSetEqBand = onSetEqBand,
-                        onMoveQueueItem = onMoveQueueItem,
-                        onRemoveQueueItem = onRemoveQueueItem,
-                        onClearQueue = onClearQueue,
-                        onSetLyricsOffset = onSetLyricsOffset,
-                        onCycleAbLoop = onCycleAbLoop,
-                    )
-                } else if (isLandscape) {
-                    PhoneLandscapePlayerStage(
                         ui = ui,
                         artworkPalette = playerPalette,
                         onTogglePlay = onTogglePlay,
@@ -331,120 +298,7 @@ private fun HeaderBtn(glyph: String, onClick: () -> Unit) {
 }
 
 // =========================================================
-// PHONE LANDSCAPE: COMPACT ARTWORK / CONTROLS + DEDICATED LYRICS PANEL
-// =========================================================
-@Composable
-private fun PhoneLandscapePlayerStage(
-    ui: VesperUiState,
-    artworkPalette: List<Color>,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrev: () -> Unit,
-    onSeekFraction: (Float) -> Unit,
-    onSeekSeconds: (Float) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onCycleSpeed: () -> Unit,
-    onCycleSleep: () -> Unit,
-    onSetVolume: (Float) -> Unit,
-    onToggleLike: (VesperTrack) -> Unit,
-    onSelectTab: (HzPanelTab) -> Unit,
-    onSelectLyricsStyle: (LyricsStyle) -> Unit,
-    onPlayQueue: (List<VesperTrack>, Int) -> Unit,
-    onApplyEqPreset: (String) -> Unit,
-    onSetEqBand: (Int, Int) -> Unit,
-    onMoveQueueItem: (Int, Int) -> Unit,
-    onRemoveQueueItem: (Int) -> Unit,
-    onClearQueue: () -> Unit,
-    onSetLyricsOffset: (Long) -> Unit,
-    onCycleAbLoop: () -> Unit,
-) {
-    val track = ui.currentTrack
-    val liked = track != null && ui.persisted.likes.any { it.id == track.id }
-    val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f
-
-    Row(
-        Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            Modifier.weight(0.43f).fillMaxHeight().padding(vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val artworkSize = minOf(maxHeight * 0.40f, maxWidth * 0.62f).coerceAtMost(152.dp)
-                Box(
-                    Modifier.size(artworkSize)
-                        .liquidGlass(cornerRadius = 22.dp, alphaBoost = 0.85f, elevation = 12.dp)
-                        .border(1.dp, artworkPalette.first().copy(alpha = 0.28f), RoundedCornerShape(22.dp))
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    VesperArtwork(
-                        url = track?.imageUrl,
-                        fallbackTitle = track?.title ?: "Vesper",
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
-                    )
-                }
-            }
-            Spacer(Modifier.height(5.dp))
-            Text(track?.title ?: "Ready to play", color = VesperColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track?.artist ?: "Pick any song", color = VesperColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, compact = true)
-            TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat, compact = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                MiniMetaPill(if (liked) "♥" else "♡", liked) { track?.let(onToggleLike) }
-                MiniMetaPill("${ui.speed}x", ui.speed != 1f, onCycleSpeed)
-                MiniMetaPill(if (ui.sleepMinutes > 0) "${ui.sleepMinutes}m" else "Timer", ui.sleepMinutes > 0, onCycleSleep)
-            }
-        }
-
-        Column(
-            Modifier.weight(0.57f).fillMaxHeight().frostedRoughPanel(cornerRadius = 24.dp).padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                HzPanelTab.entries.forEach { tab ->
-                    val selected = ui.hzTab == tab
-                    Box(
-                        Modifier.weight(1f).clip(CircleShape)
-                            .background(if (selected) VesperColors.Sky.copy(alpha = 0.16f) else Color.Transparent)
-                            .clickable { onSelectTab(tab) }.padding(horizontal = 3.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(tab.label, color = if (selected) VesperColors.Text else VesperColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-            }
-            Spacer(Modifier.height(5.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (ui.hzTab) {
-                    HzPanelTab.LYRICS -> LyricsPaneContent(ui, onSeekSeconds, onSelectLyricsStyle, onSetLyricsOffset)
-                    HzPanelTab.CONTROLS -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        DecorativeWaveform(ui.isPlaying, bars = 22, modifier = Modifier.fillMaxWidth().height(25.dp))
-                        AbLoopButton(ui, onCycleAbLoop)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Volume", color = VesperColors.TextDim, fontSize = 10.sp)
-                            Slider(value = ui.volume, onValueChange = onSetVolume, modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = VesperColors.Violet, inactiveTrackColor = Color.White.copy(alpha = 0.2f)))
-                            Text("${(ui.volume * 100).toInt()}%", color = VesperColors.TextDim, fontSize = 10.sp)
-                        }
-                    }
-                    HzPanelTab.QUEUE -> QueuePaneContent(ui, onPlayQueue, onToggleLike, onMoveQueueItem, onRemoveQueueItem, onClearQueue)
-                    HzPanelTab.EQ -> EqPaneContent(ui, onApplyEqPreset, onSetEqBand)
-                }
-            }
-        }
-    }
-}
-
-// =========================================================
-// TABLET LANDSCAPE: ROOMIER ARTWORK / PANEL PLAYER
+// HORIZONTAL (LANDSCAPE): LIQUID GLASS SQUARE + VINYL & TONEARM | HIGHLY FROSTED PANEL
 // =========================================================
 @Composable
 private fun HorizontalPlayerStage(
@@ -981,8 +835,6 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(if (ui.lyricsStyle == LyricsStyle.MINIMAL) 8.dp else 12.dp), modifier = Modifier.fillMaxSize()) {
                         itemsIndexed(ui.lyrics.lines) { idx, line ->
                             val active = idx == ui.activeLyricIndex
-                            val lyricDistance = if (ui.activeLyricIndex >= 0) kotlin.math.abs(idx - ui.activeLyricIndex) else 1
-                            val nearbyOpacity = (0.54f - (lyricDistance - 1).coerceAtLeast(0) * 0.075f).coerceAtLeast(0.16f)
                             val activeColor = when (ui.lyricsStyle) {
                                 LyricsStyle.VERSE -> VesperColors.Gold2
                                 LyricsStyle.WAVE -> VesperColors.Gold
@@ -993,9 +845,9 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                             Text(
                                 text = if (active && ui.lyricsStyle == LyricsStyle.WAVE) "♪  ${line.text}" else line.text,
                                 color = if (active) activeColor else Color.White.copy(alpha = when (ui.lyricsStyle) {
-                                    LyricsStyle.HALO -> nearbyOpacity * 0.72f
-                                    LyricsStyle.MINIMAL -> nearbyOpacity
-                                    else -> nearbyOpacity * 0.9f
+                                    LyricsStyle.HALO -> 0.28f
+                                    LyricsStyle.MINIMAL -> 0.52f
+                                    else -> 0.42f
                                 }),
                                 fontSize = when (ui.lyricsStyle) {
                                     LyricsStyle.VERSE -> if (active) 24.sp else 16.sp
@@ -1006,7 +858,6 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                                 },
                                 fontFamily = if (ui.lyricsStyle == LyricsStyle.VERSE || ui.lyricsStyle == LyricsStyle.HALO) VesperFonts.Serif else VesperFonts.Sans,
                                 fontWeight = if (active && ui.lyricsStyle != LyricsStyle.MINIMAL) FontWeight.Bold else FontWeight.Medium,
-                                lineHeight = if (active) 31.sp else 24.sp,
                                 textAlign = if (ui.lyricsStyle in setOf(LyricsStyle.CONSTELLATION, LyricsStyle.WAVE, LyricsStyle.HALO)) TextAlign.Center else TextAlign.Start,
                                 modifier = Modifier
                                     .fillMaxWidth()
