@@ -3,11 +3,8 @@ package com.vesper.music.ui
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -298,7 +295,7 @@ private fun HeaderBtn(glyph: String, onClick: () -> Unit) {
 }
 
 // =========================================================
-// HORIZONTAL (LANDSCAPE): LIQUID GLASS SQUARE + VINYL & TONEARM | HIGHLY FROSTED PANEL
+// HORIZONTAL (LANDSCAPE): ARTWORK, CONTROLS, AND LYRICS IN A WIDE GLASS PLAYER
 // =========================================================
 @Composable
 private fun HorizontalPlayerStage(
@@ -330,173 +327,88 @@ private fun HorizontalPlayerStage(
     val liked = track != null && ui.persisted.likes.any { it.id == track.id }
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    val inf = rememberInfiniteTransition(label = "vinyl")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(13_000, easing = LinearEasing)), label = "spin")
-    val tonearmAngle by animateFloatAsState(
-        targetValue = if (ui.isPlaying) 22f else -16f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 180f),
-        label = "tonearm",
-    )
-
+    var immersiveLyrics by remember { mutableStateOf(false) }
+    val accent = artworkPalette.firstOrNull() ?: VesperColors.Violet
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 14.dp)
+            .frostedRoughPanel(cornerRadius = 30.dp)
+            .border(1.dp, Brush.sweepGradient(artworkPalette.map { it.copy(alpha = 0.78f) }), RoundedCornerShape(30.dp))
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // LEFT: Real Liquid Glass Square + Spinning Vinyl Disc + Animated Tonearm
-        Column(
-            modifier = Modifier.weight(0.42f).fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .aspectRatio(1f)
-                    .liquidGlass(cornerRadius = 34.dp, alphaBoost = 1.25f, elevation = 24.dp)
-                    .clickable(onClick = onTogglePlay)
-                    .padding(18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Conic rainbow halo behind disc
-                if (ui.isPlaying) {
-                    Canvas(modifier = Modifier.fillMaxSize(0.92f).graphicsLayer { rotationZ = spin * 0.5f }) {
-                        drawCircle(
-                            brush = Brush.sweepGradient(
-                                listOf(artworkPalette[0].copy(alpha = 0.42f), artworkPalette[1].copy(alpha = 0.34f), artworkPalette[2].copy(alpha = 0.4f), artworkPalette[0].copy(alpha = 0.42f)),
-                            ),
-                        )
-                    }
-                }
-                // Spinning vinyl disc
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { if (ui.isPlaying) rotationZ = spin }
-                        .clip(CircleShape)
-                        .background(Color(0xFF0A0B14)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val rMax = size.minDimension / 2f
-                        var r = rMax * 0.48f
-                        while (r < rMax * 0.96f) {
-                            drawCircle(Color.White.copy(alpha = 0.06f), radius = r, style = Stroke(width = 1f))
-                            r += 5.5f
-                        }
-                        drawCircle(
-                            brush = Brush.sweepGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent, Color.White.copy(alpha = 0.1f), Color.Transparent),
-                            ),
-                            radius = rMax,
-                        )
-                    }
-                    VesperArtwork(
-                        url = track?.imageUrl,
-                        fallbackTitle = track?.title ?: "Vesper",
-                        modifier = Modifier
-                            .fillMaxSize(0.46f)
-                            .clip(CircleShape)
-                            .border(2.5.dp, Color.White.copy(alpha = 0.38f), CircleShape),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(VesperColors.Bg)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape),
-                    )
-                }
-
-                // Animated Tonearm
-                Canvas(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(width = 24.dp, height = 104.dp)
-                        .graphicsLayer {
-                            transformOrigin = TransformOrigin(0.5f, 0.12f)
-                            rotationZ = tonearmAngle
-                        },
-                ) {
-                    val cx = size.width / 2f
-                    drawCircle(Color(0xFFE2E8F0), radius = 10.dp.toPx(), center = Offset(cx, 12.dp.toPx()))
-                    drawCircle(Color(0xFF111322), radius = 4.dp.toPx(), center = Offset(cx, 12.dp.toPx()))
-                    drawLine(Color.White.copy(alpha = 0.9f), Offset(cx, 20.dp.toPx()), Offset(cx, size.height - 14.dp.toPx()), strokeWidth = 4.dp.toPx())
-                    drawRoundRect(
-                        color = Color(0xFFF8FAFC),
-                        topLeft = Offset(cx - 5.dp.toPx(), size.height - 16.dp.toPx()),
-                        size = Size(10.dp.toPx(), 15.dp.toPx()),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    )
-                    drawCircle(VesperColors.Pink, radius = 2.5.dp.toPx(), center = Offset(cx, size.height - 2.dp.toPx()))
-                }
-
-                // Quality pill bottom-left
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text(ui.currentBadge, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+        if (!immersiveLyrics) {
+          Column(
+              modifier = Modifier.weight(0.47f).fillMaxHeight().padding(start = 3.dp, end = 5.dp, top = 8.dp, bottom = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(7.dp),
+          ) {
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+              Box(
+                  modifier = Modifier.weight(0.9f).fillMaxHeight(0.82f).aspectRatio(1f)
+                      .clip(RoundedCornerShape(24.dp)).border(1.5.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
+                      .clickable(onClick = onTogglePlay),
+              ) {
+                  VesperArtwork(track?.imageUrl, track?.title ?: "Vesper", Modifier.fillMaxSize())
+                  Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.58f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                      Text(ui.currentBadge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                  }
+              }
+              Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                  Text(track?.title ?: "Ready to play", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  Text(track?.artist ?: "Pick any song", color = VesperColors.TextDim, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                      MiniMetaPill(if (liked) "♥" else "♡", liked) { track?.let(onToggleLike) }
+                      MiniMetaPill("${ui.speed}×", ui.speed != 1f, onCycleSpeed)
+                      MiniMetaPill(if (ui.sleepMinutes > 0) "${ui.sleepMinutes}m" else "Timer", ui.sleepMinutes > 0, onCycleSleep)
+                  }
+              }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Text(track?.title ?: "Ready to play", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track?.artist ?: "Pick any song", color = VesperColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniMetaPill(if (liked) "♥ Liked" else "♡ Like", liked) { track?.let(onToggleLike) }
-                MiniMetaPill("${ui.speed}x", ui.speed != 1f, onCycleSpeed)
-                MiniMetaPill(if (ui.sleepMinutes > 0) "${ui.sleepMinutes}m" else "Timer", ui.sleepMinutes > 0, onCycleSleep)
-            }
+            SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, centerBadge = null, compact = true, accent = accent)
+            TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat, compact = true, accent = accent)
+          }
         }
 
-        // RIGHT: Highly Frosted Roughed Glass Panel (Lyrics / Controls / Queue / EQ)
+        // Lyrics stay visible beside the artwork; controls, queue and EQ remain one tap away.
         Column(
-            modifier = Modifier
-                .weight(0.58f)
-                .fillMaxHeight()
-                .frostedRoughPanel(cornerRadius = 30.dp)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier.weight(if (immersiveLyrics) 1f else 0.53f).fillMaxHeight()
+                .background(Brush.verticalGradient(listOf(artworkPalette.getOrElse(0) { accent }.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.17f))), RoundedCornerShape(24.dp))
+                .border(1.dp, artworkPalette.getOrElse(1) { accent }.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 15.dp, vertical = 12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     HzPanelTab.entries.forEach { tab ->
                         val active = ui.hzTab == tab
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (active) Color.White.copy(alpha = 0.24f) else Color.Transparent)
+                                .background(if (active) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.035f))
+                                .border(1.dp, if (active) accent.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.08f), CircleShape)
                                 .clickable { onSelectTab(tab) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
-                            Text(tab.label, color = if (active) Color.White else VesperColors.TextDim, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tab.label, color = if (active) Color.White else VesperColors.TextDim, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
                 Text(
                     text = if (ui.lyricsLoading) "Searching…" else if (ui.lyrics.synced) "Synced" else if (ui.lyrics.found) "Lyrics" else "No lyrics",
-                    color = VesperColors.Violet,
+                    color = accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
+                Box(Modifier.size(34.dp).clip(CircleShape).clickable {
+                    immersiveLyrics = !immersiveLyrics
+                    onSelectTab(HzPanelTab.LYRICS)
+                }, contentAlignment = Alignment.Center) {
+                    Text(if (immersiveLyrics) "⤡" else "⛶", color = accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -522,8 +434,8 @@ private fun HorizontalPlayerStage(
                                 )
                             }
                             DecorativeWaveform(ui.isPlaying, bars = 36, modifier = Modifier.fillMaxWidth().height(54.dp))
-                            SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction)
-                            TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat)
+                            SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, accent = accent)
+                            TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat, accent = accent)
                             AbLoopButton(ui, onCycleAbLoop)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text("🔊", fontSize = 14.sp)
@@ -531,7 +443,7 @@ private fun HorizontalPlayerStage(
                                     value = ui.volume,
                                     onValueChange = onSetVolume,
                                     modifier = Modifier.weight(1f),
-                                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = VesperColors.Violet, inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
+                                    colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
                                 )
                                 Text("${(ui.volume * 100).toInt()}%", color = VesperColors.TextDim, fontSize = 11.sp)
                             }
@@ -545,8 +457,8 @@ private fun HorizontalPlayerStage(
             if (ui.hzTab != HzPanelTab.CONTROLS) {
                 Spacer(Modifier.height(6.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, compact = true)
-                    TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat, compact = true)
+                    SeekRow(progress, ui.positionMs, ui.durationMs, onSeekFraction, compact = true, accent = accent)
+                    TransportRow(ui, onToggleShuffle, onPrev, onTogglePlay, onNext, onCycleRepeat, compact = true, accent = accent)
                 }
             }
         }
@@ -736,7 +648,7 @@ private fun VerticalPlayerStage(
                     Text(nextTrack.title, color = VesperColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(nextTrack.artist, color = VesperColors.TextDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text("⏭", color = VesperColors.Gold, fontSize = 17.sp)
+                Text("⏭", color = VesperColors.Violet, fontSize = 17.sp)
             }
         }
       }
@@ -809,7 +721,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (selected) VesperColors.Gold.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f))
+                        .background(if (selected) VesperColors.Violet.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f))
                         .border(1.dp, if (selected) VesperColors.Violet.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.12f), CircleShape)
                         .clickable { onSelectStyle(style) }
                         .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -838,10 +750,10 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 Canvas(Modifier.fillMaxSize()) {
                     val points = listOf(Offset(.12f, .18f), Offset(.32f, .08f), Offset(.53f, .22f), Offset(.76f, .10f), Offset(.88f, .36f), Offset(.64f, .54f), Offset(.38f, .44f), Offset(.17f, .69f), Offset(.48f, .84f), Offset(.81f, .76f))
                     val links = listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 2, 6 to 7, 7 to 8, 8 to 9, 9 to 5)
-                    links.forEach { (a, b) -> drawLine(VesperColors.Gold.copy(alpha = 0.22f), Offset(points[a].x * size.width, points[a].y * size.height), Offset(points[b].x * size.width, points[b].y * size.height), strokeWidth = 1.dp.toPx()) }
+                    links.forEach { (a, b) -> drawLine(VesperColors.Violet.copy(alpha = 0.22f), Offset(points[a].x * size.width, points[a].y * size.height), Offset(points[b].x * size.width, points[b].y * size.height), strokeWidth = 1.dp.toPx()) }
                     points.forEachIndexed { idx, point ->
                         val active = ui.activeLyricIndex >= 0 && idx == ui.activeLyricIndex % points.size
-                        drawCircle(if (active) VesperColors.Gold2 else Color.White.copy(alpha = 0.42f), radius = if (active) 3.dp.toPx() else 1.6.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
+                        drawCircle(if (active) VesperColors.Violet else Color.White.copy(alpha = 0.42f), radius = if (active) 3.dp.toPx() else 1.6.dp.toPx(), center = Offset(point.x * size.width, point.y * size.height))
                     }
                 }
             }
@@ -849,7 +761,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                 ui.lyricsLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Finding your words…", color = VesperColors.TextDim, fontSize = 13.sp) }
                 ui.lyrics.synced && ui.lyrics.lines.isNotEmpty() && ui.lyricsStyle == LyricsStyle.HALO -> {
                     val active = ui.activeLyricIndex
-                    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(VesperColors.Gold.copy(alpha = 0.18f), Color.Transparent))), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(VesperColors.Violet.copy(alpha = 0.18f), Color.Transparent))), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         ui.lyrics.lines.getOrNull(active - 1)?.let { Text(it.text, color = VesperColors.TextDim.copy(alpha = 0.65f), fontFamily = VesperFonts.Serif, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                         Text(ui.lyrics.lines.getOrNull(active)?.text ?: "· · ·", color = Color.White, fontFamily = VesperFonts.Serif, fontSize = 27.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable { ui.lyrics.lines.getOrNull(active)?.let { onSeekSeconds(it.timeSec) } }.padding(vertical = 16.dp))
                         ui.lyrics.lines.getOrNull(active + 1)?.let { Text(it.text, color = VesperColors.TextDim.copy(alpha = 0.65f), fontFamily = VesperFonts.Serif, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -860,10 +772,10 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                         itemsIndexed(ui.lyrics.lines) { idx, line ->
                             val active = idx == ui.activeLyricIndex
                             val activeColor = when (ui.lyricsStyle) {
-                                LyricsStyle.VERSE -> VesperColors.Gold2
-                                LyricsStyle.WAVE -> VesperColors.Gold
-                                LyricsStyle.HALO -> VesperColors.Gold2
-                                LyricsStyle.CONSTELLATION -> VesperColors.Gold2
+                                LyricsStyle.VERSE -> VesperColors.Violet
+                                LyricsStyle.WAVE -> VesperColors.Violet
+                                LyricsStyle.HALO -> VesperColors.Violet
+                                LyricsStyle.CONSTELLATION -> VesperColors.Violet
                                 LyricsStyle.MINIMAL -> Color.White
                             }
                             Text(
@@ -886,7 +798,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .scale(if (active && ui.lyricsStyle == LyricsStyle.VERSE) 1.02f else 1f)
-                                    .then(if (active && ui.lyricsStyle == LyricsStyle.HALO) Modifier.background(Brush.radialGradient(listOf(VesperColors.Gold.copy(alpha = 0.20f), Color.Transparent))) else Modifier)
+                                    .then(if (active && ui.lyricsStyle == LyricsStyle.HALO) Modifier.background(Brush.radialGradient(listOf(VesperColors.Violet.copy(alpha = 0.20f), Color.Transparent))) else Modifier)
                                     .clickable { onSeekSeconds(line.timeSec); followLyrics = true }
                                     .padding(vertical = if (ui.lyricsStyle == LyricsStyle.HALO) 5.dp else 2.dp),
                             )
@@ -910,7 +822,7 @@ private fun LyricsPaneContent(ui: VesperUiState, onSeekSeconds: (Float) -> Unit,
 
 @Composable
 private fun LyricsControlChip(label: String, active: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.clip(CircleShape).background(if (active) VesperColors.Gold.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f)).border(1.dp, if (active) VesperColors.Gold.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.14f), CircleShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp)) {
+    Box(Modifier.clip(CircleShape).background(if (active) VesperColors.Violet.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f)).border(1.dp, if (active) VesperColors.Violet.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.14f), CircleShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp)) {
         Text(label, color = if (active) Color.White else VesperColors.TextDim, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -1033,12 +945,13 @@ private fun SeekRow(
     onSeek: (Float) -> Unit,
     centerBadge: String? = null,
     compact: Boolean = false,
+    accent: Color? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
             value = progress,
             onValueChange = onSeek,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
+            colors = SliderDefaults.colors(thumbColor = accent ?: Color.White, activeTrackColor = accent ?: Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
             modifier = Modifier.height(if (compact) 24.dp else 32.dp),
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1067,6 +980,7 @@ private fun TransportRow(
     onNext: () -> Unit,
     onRepeat: () -> Unit,
     compact: Boolean = false,
+    accent: Color? = null,
 ) {
     val orbSize = if (compact) 46.dp else 66.dp
     Row(
@@ -1074,23 +988,23 @@ private fun TransportRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("⇄", color = if (ui.shuffle) VesperColors.Violet else Color.White.copy(alpha = 0.72f), fontSize = if (compact) 16.sp else 20.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onShuffle).padding(8.dp))
+        Text("⇄", color = if (ui.shuffle) (accent ?: VesperColors.Violet) else Color.White.copy(alpha = 0.72f), fontSize = if (compact) 16.sp else 20.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onShuffle).padding(8.dp))
         Text("⏮", color = Color.White, fontSize = if (compact) 20.sp else 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onPrev).padding(8.dp))
         Box(
             modifier = Modifier
                 .size(orbSize)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE0E7FF))))
+                .background(if (accent == null) Brush.verticalGradient(listOf(Color.White, Color(0xFFE0E7FF))) else Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.82f))))
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (ui.isPlaying) "❚❚" else "▶", color = VesperColors.Bg, fontSize = if (compact) 16.sp else 23.sp, fontWeight = FontWeight.Bold)
+            Text(if (ui.isPlaying) "❚❚" else "▶", color = if (accent == null) VesperColors.Bg else Color.White, fontSize = if (compact) 16.sp else 23.sp, fontWeight = FontWeight.Bold)
         }
         Text("⏭", color = Color.White, fontSize = if (compact) 20.sp else 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onNext).padding(8.dp))
         Box(modifier = Modifier.clip(CircleShape).clickable(onClick = onRepeat).padding(8.dp)) {
             Text(
                 text = if (ui.repeatMode == PlayerRepeatMode.ONE) "↻¹" else "↻",
-                color = if (ui.repeatMode != PlayerRepeatMode.OFF) VesperColors.Violet else Color.White.copy(alpha = 0.72f),
+                color = if (ui.repeatMode != PlayerRepeatMode.OFF) (accent ?: VesperColors.Violet) else Color.White.copy(alpha = 0.72f),
                 fontSize = if (compact) 16.sp else 20.sp,
             )
         }

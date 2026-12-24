@@ -188,24 +188,24 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
         .clip(shape)
         .background(
             Brush.linearGradient(
-                0f to Color(0xFFF4EFE4).copy(alpha = 0.18f * intensity),
-                0.46f to Color(0xFFE9E2D2).copy(alpha = 0.11f * intensity),
-                1f to Color(0xFF1A1610).copy(alpha = 0.52f),
+                0f to VesperColors.Violet.copy(alpha = 0.16f * intensity),
+                0.46f to VesperColors.Sky.copy(alpha = 0.09f * intensity),
+                1f to VesperColors.Ink2.copy(alpha = 0.72f),
             )
         )
         .drawBehind {
-            // Warm parchment diffuse lobe (top-left)
+            // Artwork-derived light stays restrained over the stable dark base.
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFF4DC).copy(alpha = 0.20f), Color(0xFFFFF4DC).copy(alpha = 0.05f), Color.Transparent),
+                    colors = listOf(VesperColors.Violet.copy(alpha = 0.20f), VesperColors.Violet.copy(alpha = 0.05f), Color.Transparent),
                     center = Offset(size.width * 0.24f, size.height * 0.12f),
                     radius = size.maxDimension * 0.86f,
                 ),
             )
-            // Opposite gold/violet subsurface bounce
+            // Secondary artwork hue provides a quiet reflected edge.
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(VesperColors.Gold.copy(alpha = 0.14f), VesperColors.Sky.copy(alpha = 0.06f), Color.Transparent),
+                    colors = listOf(VesperColors.Pink.copy(alpha = 0.12f), VesperColors.Sky.copy(alpha = 0.06f), Color.Transparent),
                     center = Offset(size.width * 0.84f, size.height * 0.9f),
                     radius = size.maxDimension * 0.74f,
                 ),
