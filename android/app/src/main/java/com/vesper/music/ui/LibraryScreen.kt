@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.vesper.music.data.VesperPlaylist
 import com.vesper.music.data.VesperTrack
 import com.vesper.music.player.VesperUiState
+import kotlin.math.roundToInt
 
 @Composable
 fun LibraryScreen(

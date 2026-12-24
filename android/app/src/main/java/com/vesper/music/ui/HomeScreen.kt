@@ -251,7 +251,7 @@ fun HomeScreen(
         if (tasteMix.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionRuleHeader("Your Vesper Mix", "Play mix") { onPlayQueue(tasteMix, 0) }
+                    SectionRuleHeader("Your Vesper Mix", "Play mix", onAction = { onPlayQueue(tasteMix, 0) })
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(tasteMix) { i, track ->
                             SongCardItem(

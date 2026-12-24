@@ -1,3 +1,5 @@
+@file:Suppress("DeprecatedApi")
+
 package com.vesper.music.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -41,11 +43,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
-
-@file:Suppress("DeprecatedApi")
 
 /** Minimal Classical Glass launch sequence — ink / ivory / gold with serif wordmark. */
 @Composable
