@@ -1,4 +1,4 @@
-# Vesper — Liquid Glass Music Player (Web + Native Android)
+# Vesper — Liquid Glass Music Player (Android + Windows + Linux + Web)
 
 A dual-source music player crafted in **Liquid Glass** with curved-edge Fresnel refraction, sandblasted frosted glass **Lyrics & Queue** panels, orientation-driven **Vertical / Horizontal** player stages, **JioSaavn + Audius** live catalog merging, **LRCLIB** synced karaoke lyrics, and offline audio storage.
 
@@ -21,6 +21,28 @@ Requires Node 18+. Zero dependencies.
 node server.mjs
 # Open http://localhost:4321
 ```
+
+## Desktop Apps (Windows, Debian, and Arch Linux)
+
+The desktop editions wrap the existing player and local music API in a native window. They use the wide artwork-and-controls player layout at every window shape, and keep the normal streaming, search, lyrics, and library features.
+
+Every push to `main` creates desktop release assets alongside the Android APK:
+
+- **Windows:** Vesper setup `.exe` plus a portable `.zip`
+- **Debian and Ubuntu:** `.deb` package
+- **Arch Linux:** `.pacman` package
+- **Other x64 Linux systems:** portable `.AppImage`
+
+Open the latest [GitHub release](https://github.com/wwindsmeet959-coder/vesper-music/releases/latest) and download the file for your system. For Arch, install the package with `sudo pacman -U Vesper-*.pacman`. For Debian, use `sudo apt install ./Vesper-*.deb`. To run the AppImage, mark it executable and open it.
+
+For local desktop development, install Node.js 24+ and pnpm 12, then run:
+
+```bash
+pnpm install
+pnpm desktop
+```
+
+The desktop release jobs run on GitHub Actions; Windows and Linux packages are built on their matching hosted runners.
 
 ## Native Android App (`android/`)
 Built with **Kotlin + Jetpack Compose + Media3 ExoPlayer**.

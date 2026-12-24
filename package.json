@@ -1,11 +1,53 @@
 {
   "name": "vesper-music",
-  "version": "1.0.0",
+  "version": "1.1.23",
+  "packageManager": "pnpm@12.29.0",
   "private": true,
+  "main": "desktop/main.cjs",
+  "author": "Vesper Music",
   "description": "Vesper — Liquid Glass Web Music Player powered by JioSaavn Kit",
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "desktop": "node desktop/create-icons.cjs && electron .",
+    "dist:windows": "node desktop/create-icons.cjs && electron-builder --win nsis zip --x64",
+    "dist:linux": "node desktop/create-icons.cjs && electron-builder --linux deb pacman AppImage --x64"
+  },
+  "build": {
+    "appId": "com.vesper.music.desktop",
+    "productName": "Vesper",
+    "asar": true,
+    "directories": { "output": "dist-desktop" },
+    "files": [
+      "desktop/**/*.cjs",
+      "server.mjs",
+      "des.mjs",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "desktop/resources/vesper.ico",
+      "target": ["nsis", "zip"],
+      "artifactName": "Vesper-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Vesper"
+    },
+    "linux": {
+      "icon": "desktop/resources/vesper.png",
+      "category": "AudioVideo",
+      "maintainer": "Vesper Music",
+      "description": "Liquid glass music player with streaming, lyrics, and a wide desktop player.",
+      "target": ["deb", "pacman", "AppImage"],
+      "artifactName": "Vesper-${version}-linux-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   },
   "engines": {
     "node": ">=18"

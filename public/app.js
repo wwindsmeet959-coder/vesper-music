@@ -1454,7 +1454,9 @@ function bindEqControls(root = document) {
 const landscapeMQ = window.matchMedia("(orientation: landscape) and (min-width: 520px)");
 
 function syncOrientation() {
-  const isLand = landscapeMQ.matches;
+  // Desktop windows keep the full horizontal artwork + controls layout even
+  // when the user resizes the window into a tall shape.
+  const isLand = Boolean(window.vesperDesktop?.isDesktop) || landscapeMQ.matches;
   state.playerMode = isLand ? "horizontal" : "vertical";
   $("#playerOverlay").dataset.orientation = isLand ? "landscape" : "portrait";
 }

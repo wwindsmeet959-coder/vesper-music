@@ -4,7 +4,7 @@
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { decryptJioSaavnUrl } from "./des.mjs";
 
 const BASE = "https://www.jiosaavn.com/api.php";
@@ -596,6 +596,27 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Vesper Music server listening on http://localhost:${PORT}`);
-});
+export function startServer(port = PORT) {
+  return new Promise((resolve, reject) => {
+    const onError = (error) => reject(error);
+    server.once("error", onError);
+    server.listen(port, "127.0.0.1", () => {
+      server.off("error", onError);
+      resolve(server.address().port);
+    });
+  });
+}
+
+export function stopServer() {
+  if (server.listening) server.close();
+}
+
+const entryPath = process.argv[1] ? pathToFileURL(process.argv[1]).href : "";
+if (entryPath === import.meta.url) {
+  startServer(PORT).then((port) => {
+    console.log(`Vesper Music server listening on http://127.0.0.1:${port}`);
+  }).catch((error) => {
+    console.error("Vesper Music server failed to start:", error);
+    process.exitCode = 1;
+  });
+}

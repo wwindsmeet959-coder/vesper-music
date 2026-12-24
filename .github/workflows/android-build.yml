@@ -1,4 +1,4 @@
-name: Vesper Android build and release
+name: Vesper cross-platform build and release
 
 on:
   push:
@@ -122,3 +122,74 @@ jobs:
           name: Vesper 1.1.${{ github.run_number }}
           generate_release_notes: true
           files: android/app/build/outputs/apk/release/app-release.apk
+
+  desktop-windows:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.29.0'
+      - name: Install desktop dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Vesper desktop icons
+        run: node desktop/create-icons.cjs
+      - name: Build Windows installer and portable archive
+        run: pnpm exec electron-builder --win nsis zip --x64 --config.extraMetadata.version=1.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vesper-desktop-windows
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  desktop-linux:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.29.0'
+      - name: Install Linux package tools
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools fakeroot
+      - name: Install desktop dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Vesper desktop icon
+        run: node desktop/create-icons.cjs
+      - name: Build Debian, Arch, and portable Linux packages
+        run: pnpm exec electron-builder --linux deb pacman AppImage --x64 --config.extraMetadata.version=1.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vesper-desktop-linux
+          path: |
+            dist-desktop/*.deb
+            dist-desktop/*.pacman
+            dist-desktop/*.AppImage
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-desktop-release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [release-build, desktop-windows, desktop-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vesper-desktop-*
+          merge-multiple: true
+          path: release-assets
+      - name: Attach desktop packages to the Vesper release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vesper-${{ github.run_number }}
+          files: release-assets/*
