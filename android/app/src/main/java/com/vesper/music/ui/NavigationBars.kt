@@ -1,11 +1,6 @@
 package com.vesper.music.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -59,10 +54,9 @@ import com.vesper.music.player.VesperArtwork
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Transparent floating glass top navigation bar with Fresnel edge dispersion. */
+/** Classical Glass floating top bar: gold monogram, serif wordmark, quiet glass actions. */
 @Composable
 fun FloatingGlassTopBar(
     avatarLetter: String,
@@ -75,9 +69,9 @@ fun FloatingGlassTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(58.dp)
             .liquidGlass(cornerRadius = 99.dp, alphaBoost = 1.05f, elevation = 16.dp)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -86,35 +80,51 @@ fun FloatingGlassTopBar(
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(onClick = onBrandClick)
-                .padding(end = 10.dp),
+                .padding(end = 12.dp, start = 2.dp),
         ) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFC4B5FD).copy(alpha = 0.3f), Color(0xFF60A5FA).copy(alpha = 0.2f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(13.dp)),
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold)))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("ılı", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                Text("V", color = VesperColors.InkOnGold, fontFamily = VesperFonts.Serif, fontWeight = FontWeight.Black, fontSize = 17.sp)
             }
-            Spacer(Modifier.width(9.dp))
-            Text("Vesper", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "VESPER",
+                    color = VesperColors.Text,
+                    fontFamily = VesperFonts.Serif,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 4.sp,
+                )
+                Text(
+                    text = "CLASSICAL GLASS",
+                    color = VesperColors.TextFaint,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.8.sp,
+                )
+            }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
             TopCircleBtn("⌕", onSearchClick)
             TopCircleBtn("◎", onOpenPlayer)
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFFC4B5FD).copy(alpha = 0.55f), Color(0xFF60A5FA).copy(alpha = 0.45f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
+                    .background(Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold)))
+                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
                     .clickable(onClick = onProfileClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(avatarLetter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(avatarLetter, color = VesperColors.InkOnGold, fontFamily = VesperFonts.Serif, fontWeight = FontWeight.Black, fontSize = 15.sp)
             }
         }
     }
@@ -126,17 +136,17 @@ private fun TopCircleBtn(glyph: String, onClick: () -> Unit) {
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.1f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, VesperColors.Line2, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp)
+        Text(glyph, color = VesperColors.Text.copy(alpha = 0.9f), fontSize = 16.sp)
     }
 }
 
 /**
- * Floating translucent glass bottom navigation pill with iOS-style morphing lens slider.
+ * Floating translucent glass bottom navigation pill with a morphing ivory lens.
  * Supports tap, left<->right horizontal drag, velocity-shifted internal reflection,
  * and stand/dwell auto-switching (160ms pause over any tab).
  */
@@ -160,7 +170,7 @@ fun FloatingGlassNavDock(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .liquidGlass(cornerRadius = 99.dp, alphaBoost = 1.2f, elevation = 22.dp)
+            .liquidGlass(cornerRadius = 99.dp, alphaBoost = 1.15f, elevation = 22.dp)
             .padding(5.dp),
     ) {
         val totalPx = with(density) { maxWidth.toPx() }
@@ -183,7 +193,7 @@ fun FloatingGlassNavDock(
             label = "navSY",
         )
 
-        // Curved liquid glass lens pill indicator
+        // Classical lens pill indicator
         Box(
             modifier = Modifier
                 .offset { IntOffset(animatedX.roundToInt(), 0) }
@@ -197,31 +207,31 @@ fun FloatingGlassNavDock(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (dragging) 0.36f else 0.25f),
-                            Color.White.copy(alpha = if (dragging) 0.16f else 0.10f),
-                            Color.White.copy(alpha = if (dragging) 0.22f else 0.13f),
+                            VesperColors.Text.copy(alpha = if (dragging) 0.26f else 0.17f),
+                            VesperColors.Text.copy(alpha = if (dragging) 0.11f else 0.07f),
+                            VesperColors.Gold.copy(alpha = if (dragging) 0.18f else 0.10f),
                         )
                     )
                 ),
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val r = size.height / 2f
-                // Curved top meniscus specular reflection arc
+                // Warm top meniscus specular reflection
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (dragging) 0.65f else 0.46f),
+                        0f to VesperColors.Gold2.copy(alpha = if (dragging) 0.60f else 0.40f),
                         0.5f to Color.Transparent,
                     ),
                     topLeft = Offset(size.width * 0.1f + lensShift * 0.3f, 2f),
                     size = androidx.compose.ui.geometry.Size(size.width * 0.8f, size.height * 0.46f),
                     cornerRadius = CornerRadius(r, r),
                 )
-                // Chromatic curved-edge refraction fringe (cyan left, rose right)
+                // Gold/ivory curved rim
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
-                        0f to Color(0xFF7DD3FC).copy(alpha = if (dragging) 0.55f else 0.32f),
-                        0.5f to Color.White.copy(alpha = if (dragging) 0.72f else 0.48f),
-                        1f to Color(0xFFF9A8D4).copy(alpha = if (dragging) 0.55f else 0.32f),
+                        0f to VesperColors.Gold2.copy(alpha = if (dragging) 0.68f else 0.42f),
+                        0.5f to VesperColors.Text.copy(alpha = if (dragging) 0.72f else 0.46f),
+                        1f to VesperColors.Gold.copy(alpha = if (dragging) 0.66f else 0.40f),
                     ),
                     cornerRadius = CornerRadius(r, r),
                     style = Stroke(width = 1.4.dp.toPx()),
@@ -288,16 +298,17 @@ fun FloatingGlassNavDock(
                 ) {
                     Text(
                         text = glyph,
-                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.56f),
-                        fontSize = if (isSelected) 19.sp else 17.sp,
+                        color = if (isSelected) VesperColors.Gold2 else VesperColors.TextDim.copy(alpha = 0.72f),
+                        fontSize = if (isSelected) 20.sp else 18.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.scale(if (isSelected) 1.08f else 1f),
+                        modifier = Modifier.scale(if (isSelected) 1.06f else 1f),
                     )
                     Text(
-                        text = tab.label,
-                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.56f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = tab.label.uppercase(),
+                        color = if (isSelected) VesperColors.Text else VesperColors.TextDim.copy(alpha = 0.72f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.2.sp,
                     )
                 }
             }
@@ -317,64 +328,65 @@ fun FloatingMiniPlayer(
     onLike: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val inf = rememberInfiniteTransition(label = "mini")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(11_000, easing = LinearEasing)), label = "spin")
-
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .liquidGlass(cornerRadius = 99.dp, alphaBoost = 1.15f, elevation = 16.dp)
+            .height(64.dp)
+            .liquidGlass(cornerRadius = 24.dp, alphaBoost = 1.12f, elevation = 16.dp)
             .clickable(onClick = onExpand),
     ) {
-        // Bottom progress hairline
+        // Bottom gold progress hairline
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .height(2.5.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0xFFC4B5FD), Color(0xFF60A5FA), Color(0xFFF472B6)))),
+                .background(Brush.horizontalGradient(listOf(VesperColors.Gold, VesperColors.Gold2))),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 9.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VesperArtwork(
-                url = track.imageUrl,
-                fallbackTitle = track.title,
+            Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .graphicsLayer { if (isPlaying) rotationZ = spin }
-                    .clip(CircleShape)
-                    .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape),
-            )
-            Spacer(Modifier.width(10.dp))
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(listOf(VesperColors.Sky.copy(alpha = 0.35f), VesperColors.Ink2, VesperColors.Gold.copy(alpha = 0.28f))))
+                    .border(1.dp, VesperColors.Line2, RoundedCornerShape(13.dp)),
+            ) {
+                VesperArtwork(
+                    url = track.imageUrl,
+                    fallbackTitle = track.title,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(track.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.title, color = VesperColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, color = VesperColors.TextDim, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 text = if (isLiked) "♥" else "♡",
-                color = if (isLiked) VesperColors.Pink else Color.White.copy(alpha = 0.85f),
+                color = if (isLiked) VesperColors.Pink else VesperColors.Text.copy(alpha = 0.8f),
                 fontSize = 19.sp,
                 modifier = Modifier.clip(CircleShape).clickable(onClick = onLike).padding(8.dp),
             )
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f))
+                    .background(Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold)))
                     .clickable(onClick = onTogglePlay),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (isPlaying) "❚❚" else "▶", color = Color.White, fontSize = if (isPlaying) 12.sp else 14.sp)
+                Text(if (isPlaying) "❚❚" else "▶", color = VesperColors.InkOnGold, fontSize = if (isPlaying) 11.sp else 13.sp, fontWeight = FontWeight.Black)
             }
             Text(
                 text = "⏭",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 17.sp,
+                color = VesperColors.Text.copy(alpha = 0.84f),
+                fontSize = 16.sp,
                 modifier = Modifier.clip(CircleShape).clickable(onClick = onNext).padding(8.dp),
             )
         }

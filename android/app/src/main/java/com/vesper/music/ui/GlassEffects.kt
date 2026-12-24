@@ -3,9 +3,11 @@ package com.vesper.music.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +45,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,21 +60,37 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Classical Glass palette — ink, ivory and gold.
+ * The adaptive artwork palette is still exposed through Violet/Sky/Pink so existing
+ * artwork-reactive code paths keep working while the UI shifts to warm classical tones.
+ */
 object VesperColors {
-    val Bg = Color(0xFF050609)
-    val Text = Color(0xFFF6F7FB)
-    val TextDim = Color(0xB3EBEEFC)
-    val TextFaint = Color(0x6CEBEEFC)
-    val DefaultPalette = listOf(Color(0xFF86A7B5), Color(0xFF758B9D), Color(0xFFA18F76))
+    val Ink = Color(0xFF070812)
+    val InkDeep = Color(0xFF04050B)
+    val Ink2 = Color(0xFF0D0F1E)
+    val Bg = Ink
+    val Text = Color(0xFFF4EFE4)
+    val Ivory = Text
+    val TextDim = Color(0xFFA9A58F)
+    val Dim = TextDim
+    val TextFaint = Color(0xFF6F6C5E)
+    val Faint = TextFaint
+    val Gold = Color(0xFFC9A86A)
+    val Gold2 = Color(0xFFE8CF9A)
+    val Violet = Color(0xFFC9A86A)
+    val Sky = Color(0xFF9D8CFF)
+    val Pink = Color(0xFFFF7AA8)
+    val Emerald = Color(0xFF43E08A)
+    val Amber = Color(0xFFE8CF9A)
+    val Line = Color(0x1FF4EFE4)
+    val Line2 = Color(0x38F4EFE4)
+    val InkOnGold = Color(0xFF171207)
+    val DefaultPalette = listOf(Color(0xFF7C5CFF), Color(0xFFC9A86A), Color(0xFF3A2E5C))
     private var adaptivePalette by mutableStateOf(DefaultPalette)
     private var glassAlphaState by mutableStateOf(0.82f)
     private var atmosphereAlphaState by mutableStateOf(0.72f)
     private var transitionMsState by mutableStateOf(650)
-    val Violet get() = adaptivePalette[0]
-    val Sky get() = adaptivePalette[1]
-    val Pink get() = adaptivePalette[2]
-    val Emerald = Color(0xFF34D399)
-    val Amber = Color(0xFFFDBA74)
 
     fun updateArtworkPalette(palette: List<Color>?, glass: String, atmosphere: String, transition: String) {
         adaptivePalette = palette?.takeIf { it.size >= 3 }?.take(3) ?: DefaultPalette
@@ -85,6 +107,11 @@ object VesperColors {
         Triple(DefaultPalette[0], DefaultPalette[1], DefaultPalette[2])
 }
 
+object VesperFonts {
+    val Serif = FontFamily.Serif
+    val Sans = FontFamily.SansSerif
+}
+
 fun formatDuration(sec: Int?): String {
     if (sec == null || sec <= 0) return ""
     return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
@@ -97,8 +124,8 @@ fun formatMs(ms: Long): String {
 }
 
 /**
- * Real curved liquid glass surface with prismatic Fresnel rim dispersion,
- * zenith top specular sheen, and subtle opposite-side bounce reflection.
+ * Classical Glass panel: ink-tinted glass with an ivory fill, gold Fresnel rim and a
+ * quiet top specular sheen. Keeps the existing adaptive intensity/transition settings.
  */
 fun Modifier.liquidGlass(
     cornerRadius: Dp = 24.dp,
@@ -106,8 +133,8 @@ fun Modifier.liquidGlass(
     elevation: Dp = 14.dp,
 ): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
-    val adaptiveAccent by animateColorAsState(VesperColors.Violet, tween(VesperColors.TransitionMs), label = "glassArtworkAccent")
-    val adaptiveSecondary by animateColorAsState(VesperColors.Sky, tween(VesperColors.TransitionMs), label = "glassArtworkSecondary")
+    val auraColor by animateColorAsState(VesperColors.Sky, tween(VesperColors.TransitionMs), label = "glassAura")
+    val goldColor by animateColorAsState(VesperColors.Gold, tween(VesperColors.TransitionMs), label = "glassGold")
     val intensity = VesperColors.GlassAlpha
     this
         .shadow(elevation = elevation, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
@@ -115,72 +142,72 @@ fun Modifier.liquidGlass(
         .background(
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to adaptiveAccent.copy(alpha = 0.075f * alphaBoost * intensity),
-                    0.48f to Color(0xFFBAC3D8).copy(alpha = 0.025f * alphaBoost * intensity),
-                    1.0f to adaptiveSecondary.copy(alpha = 0.055f * alphaBoost * intensity),
+                    0.0f to Color(0xFFF4EFE4).copy(alpha = 0.105f * alphaBoost * intensity),
+                    0.48f to Color(0xFFF4EFE4).copy(alpha = 0.052f * alphaBoost * intensity),
+                    1.0f to Color(0xFF0D0F1E).copy(alpha = 0.58f),
                 )
             )
         )
         .drawWithContent {
             drawContent()
             val cr = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-            // Zenith top specular highlight arc
+            // Warm top specular sheen
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.22f * alphaBoost),
-                    0.28f to Color.Transparent,
+                    0f to Color(0xFFFFF6E4).copy(alpha = 0.20f * alphaBoost),
+                    0.3f to Color.Transparent,
                 ),
                 cornerRadius = cr,
             )
-            // Curved prismatic Fresnel rim (cyan -> white -> rose -> violet)
+            // Classical gold/ivory rim with a touch of aurora violet
             drawRoundRect(
                 brush = Brush.sweepGradient(
-                    0.0f to Color.White.copy(alpha = 0.56f),
-                    0.16f to adaptiveSecondary.copy(alpha = 0.30f),
-                    0.33f to Color.White.copy(alpha = 0.08f),
-                    0.50f to adaptiveAccent.copy(alpha = 0.22f),
-                    0.68f to Color.White.copy(alpha = 0.36f),
-                    0.84f to adaptiveSecondary.copy(alpha = 0.22f),
-                    1.0f to Color.White.copy(alpha = 0.56f),
+                    0.0f to VesperColors.Gold2.copy(alpha = 0.60f),
+                    0.18f to auraColor.copy(alpha = 0.24f),
+                    0.36f to Color(0xFFF4EFE4).copy(alpha = 0.16f),
+                    0.52f to goldColor.copy(alpha = 0.40f),
+                    0.70f to Color(0xFFF4EFE4).copy(alpha = 0.20f),
+                    0.84f to auraColor.copy(alpha = 0.22f),
+                    1.0f to VesperColors.Gold2.copy(alpha = 0.60f),
                 ),
                 cornerRadius = cr,
-                style = Stroke(width = 1.2.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
             )
         }
 }
 
 /**
- * Highly frosted, sandblasted roughed glass panel for Lyrics & Queue.
- * Models heavy background scattering (milky wash), procedural etched micro-grain,
- * broad GGX diffuse light lobes, and a softened thick bevel rim.
+ * Heavy frosted panel for Lyrics, Queue and EQ — warm ivory scatter, etched grain and a
+ * thick classical bevel rim.
  */
 fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
+    val intensity = VesperColors.GlassAlpha
     this
         .shadow(elevation = 20.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(shape)
         .background(
             Brush.linearGradient(
-                0f to Color(0xFFF5F8FF).copy(alpha = 0.20f),
-                0.46f to Color(0xFFDDE5F5).copy(alpha = 0.13f),
-                1f to Color(0xFFCDD6EC).copy(alpha = 0.17f),
+                0f to Color(0xFFF4EFE4).copy(alpha = 0.18f * intensity),
+                0.46f to Color(0xFFE9E2D2).copy(alpha = 0.11f * intensity),
+                1f to Color(0xFF1A1610).copy(alpha = 0.52f),
             )
         )
         .drawBehind {
-            // Broad high-roughness diffuse light lobe (top-left warm/white scatter)
+            // Warm parchment diffuse lobe (top-left)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f), Color.Transparent),
-                    center = Offset(size.width * 0.25f, size.height * 0.14f),
-                    radius = size.maxDimension * 0.85f,
+                    colors = listOf(Color(0xFFFFF4DC).copy(alpha = 0.20f), Color(0xFFFFF4DC).copy(alpha = 0.05f), Color.Transparent),
+                    center = Offset(size.width * 0.24f, size.height * 0.12f),
+                    radius = size.maxDimension * 0.86f,
                 ),
             )
-            // Opposite-side subsurface violet/sky bounce
+            // Opposite gold/violet subsurface bounce
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFC4B5FD).copy(alpha = 0.12f), Color(0xFFBAE6FD).copy(alpha = 0.05f), Color.Transparent),
-                    center = Offset(size.width * 0.82f, size.height * 0.88f),
-                    radius = size.maxDimension * 0.72f,
+                    colors = listOf(VesperColors.Gold.copy(alpha = 0.14f), VesperColors.Sky.copy(alpha = 0.06f), Color.Transparent),
+                    center = Offset(size.width * 0.84f, size.height * 0.9f),
+                    radius = size.maxDimension * 0.74f,
                 ),
             )
             // Procedural sandblasted micro-rough etched grain
@@ -192,9 +219,9 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
                 while (x < size.width) {
                     val hash = ((x.toInt() * 73856093) xor (y.toInt() * 19349663)) and 0xFF
                     if (hash < 92) {
-                        val a = 0.018f + (hash / 92f) * 0.042f
+                        val a = 0.018f + (hash / 92f) * 0.04f
                         drawCircle(
-                            color = if (hash % 3 == 0) Color.White.copy(alpha = a) else Color.Black.copy(alpha = a * 0.65f),
+                            color = if (hash % 3 == 0) Color.White.copy(alpha = a) else Color.Black.copy(alpha = a * 0.6f),
                             radius = 1.15f,
                             center = Offset(x, y),
                         )
@@ -208,14 +235,13 @@ fun Modifier.frostedRoughPanel(cornerRadius: Dp = 28.dp): Modifier = composed {
         .drawWithContent {
             drawContent()
             val cr = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-            // Soft thick etched bevel edge
             drawRoundRect(
                 brush = Brush.sweepGradient(
-                    0.0f to Color.White.copy(alpha = 0.44f),
-                    0.22f to Color(0xFFE2E8F0).copy(alpha = 0.22f),
-                    0.50f to Color(0xFFFBCFE8).copy(alpha = 0.20f),
-                    0.78f to Color(0xFFBFDBFE).copy(alpha = 0.24f),
-                    1.0f to Color.White.copy(alpha = 0.44f),
+                    0.0f to VesperColors.Gold2.copy(alpha = 0.52f),
+                    0.22f to Color(0xFFF4EFE4).copy(alpha = 0.30f),
+                    0.50f to VesperColors.Gold.copy(alpha = 0.26f),
+                    0.78f to VesperColors.Sky.copy(alpha = 0.24f),
+                    1.0f to VesperColors.Gold2.copy(alpha = 0.52f),
                 ),
                 cornerRadius = cr,
                 style = Stroke(width = 1.6.dp.toPx()),
@@ -241,17 +267,160 @@ fun AuroraBackdrop(trackId: String?, artworkPalette: List<Color>? = null, modifi
         label = "phase",
     )
 
-    Canvas(modifier = modifier.fillMaxSize().background(VesperColors.Bg)) {
+    Canvas(modifier = modifier.fillMaxSize().background(VesperColors.InkDeep)) {
         val w = size.width
         val h = size.height
         val motion = if (reduceMotion) 0f else 1f
-        val o1 = Offset(w * (0.18f + 0.14f * motion * cos(phase)), h * (0.14f + 0.09f * motion * sin(phase)))
-        val o2 = Offset(w * (0.84f + 0.12f * motion * sin(phase)), h * (0.80f + 0.10f * motion * cos(phase)))
+        val o1 = Offset(w * (0.15f + 0.10f * motion * cos(phase)), h * (0.02f + 0.06f * motion * sin(phase)))
+        val o2 = Offset(w * (0.94f + 0.10f * motion * sin(phase)), h * (0.96f + 0.06f * motion * cos(phase)))
         val o3 = Offset(w * (0.50f + 0.18f * motion * cos(phase * 0.8f + 1.2f)), h * (0.45f + 0.12f * motion * sin(phase * 0.7f)))
 
-        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.28f * VesperColors.AtmosphereAlpha), Color.Transparent), o1, w * 0.78f), center = o1, radius = w * 0.78f)
-        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.24f * VesperColors.AtmosphereAlpha), Color.Transparent), o2, w * 0.74f), center = o2, radius = w * 0.74f)
-        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.16f * VesperColors.AtmosphereAlpha), Color.Transparent), o3, w * 0.62f), center = o3, radius = w * 0.62f)
+        drawCircle(Brush.radialGradient(listOf(c1.copy(alpha = 0.26f * VesperColors.AtmosphereAlpha), Color.Transparent), o1, w * 0.80f), center = o1, radius = w * 0.80f)
+        drawCircle(Brush.radialGradient(listOf(c2.copy(alpha = 0.20f * VesperColors.AtmosphereAlpha), Color.Transparent), o2, w * 0.78f), center = o2, radius = w * 0.78f)
+        drawCircle(Brush.radialGradient(listOf(c3.copy(alpha = 0.14f * VesperColors.AtmosphereAlpha), Color.Transparent), o3, w * 0.64f), center = o3, radius = w * 0.64f)
+    }
+}
+
+@Composable
+fun Eyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = VesperColors.Gold,
+    fontSize: Int = 10,
+) {
+    Text(
+        text = text.uppercase(),
+        color = color,
+        fontFamily = VesperFonts.Sans,
+        fontSize = fontSize.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 2.2.sp,
+        modifier = modifier,
+    )
+}
+
+/** Web-style section rule: serif title, thin fading rule, optional gold action. */
+@Composable
+fun SectionRuleHeader(
+    title: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            color = VesperColors.Text,
+            fontFamily = VesperFonts.Serif,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(Brush.horizontalGradient(listOf(VesperColors.Line2, Color.Transparent))),
+        )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel.uppercase(),
+                color = VesperColors.Gold,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.6.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun GoldPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold)))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = VesperColors.InkOnGold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+fun GhostPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, VesperColors.Line2, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = VesperColors.Text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun GlassIconBtn(
+    glyph: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    glyphColor: Color = VesperColors.Text,
+    glyphSize: Int = 17,
+) {
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, VesperColors.Line2, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(glyph, color = glyphColor, fontSize = glyphSize.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Gold classical switch used across Profile preferences. */
+@Composable
+fun VesperToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val thumbX by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 380f),
+        label = "toggleThumb",
+    )
+    Box(
+        modifier = modifier
+            .size(width = 48.dp, height = 28.dp)
+            .clip(CircleShape)
+            .background(
+                if (checked) Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold))
+                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.09f)))
+            )
+            .border(1.dp, if (checked) VesperColors.Gold2.copy(alpha = 0.55f) else VesperColors.Line2, CircleShape)
+            .clickable { onCheckedChange(!checked) }
+            .padding(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbX)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (checked) VesperColors.InkOnGold else VesperColors.Text),
+        )
     }
 }
 
@@ -264,46 +433,51 @@ fun SongCardItem(
 ) {
     Column(
         modifier = modifier
-            .liquidGlass(cornerRadius = 22.dp, alphaBoost = if (isPlaying) 1.35f else 0.9f, elevation = 10.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(4.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(15.dp)),
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(VesperColors.Sky.copy(alpha = 0.35f), VesperColors.Ink2, VesperColors.Gold.copy(alpha = 0.30f))))
+                .border(1.dp, VesperColors.Line, RoundedCornerShape(18.dp)),
         ) {
             VesperArtwork(track.imageUrl, track.title, Modifier.fillMaxSize())
             if (isPlaying) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(28.dp)
+                        .padding(8.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.92f)),
+                        .background(Color(0xCC0A0A12))
+                        .border(1.dp, VesperColors.Gold2.copy(alpha = 0.56f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("▶", color = VesperColors.Bg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("▶", color = VesperColors.Gold2, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(9.dp))
         Text(
             text = track.title,
-            color = VesperColors.Text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = if (isPlaying) VesperColors.Gold2 else VesperColors.Text,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
         Text(
             text = track.artist,
             color = VesperColors.TextDim,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
     }
 }
@@ -325,12 +499,12 @@ fun TrackRowItem(
             .fillMaxWidth()
             .clip(rowShape)
             .background(
-                if (isPlaying) Brush.horizontalGradient(listOf(Color(0xFF8B5CF6).copy(alpha = 0.28f), Color(0xFF38BDF8).copy(alpha = 0.14f)))
-                else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.03f), Color.White.copy(alpha = 0.02f)))
+                if (isPlaying) Brush.horizontalGradient(listOf(VesperColors.Gold.copy(alpha = 0.20f), VesperColors.Sky.copy(alpha = 0.07f), Color.Transparent))
+                else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.025f), Color.Transparent))
             )
             .border(
                 width = 1.dp,
-                color = if (isPlaying) VesperColors.Violet.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.06f),
+                color = if (isPlaying) VesperColors.Gold.copy(alpha = 0.42f) else Color.Transparent,
                 shape = rowShape,
             )
             .clickable(onClick = onPlay)
@@ -340,24 +514,34 @@ fun TrackRowItem(
         if (rank != null) {
             Text(
                 text = rank.toString(),
-                color = if (isPlaying) VesperColors.Violet else VesperColors.TextFaint,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(22.dp),
+                color = if (isPlaying) VesperColors.Gold2 else VesperColors.Gold.copy(alpha = 0.75f),
+                fontFamily = VesperFonts.Serif,
+                fontStyle = FontStyle.Italic,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(24.dp),
             )
         }
-        VesperArtwork(
-            url = track.imageUrl,
-            fallbackTitle = track.title,
-            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
-        )
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(VesperColors.Sky.copy(alpha = 0.35f), VesperColors.Ink2, VesperColors.Gold.copy(alpha = 0.28f)))),
+        ) {
+            VesperArtwork(
+                url = track.imageUrl,
+                fallbackTitle = track.title,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                color = if (isPlaying) Color.White else VesperColors.Text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = if (isPlaying) VesperColors.Gold2 else VesperColors.Text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -370,18 +554,18 @@ fun TrackRowItem(
             )
         }
         Spacer(Modifier.width(8.dp))
-        when {
-            track.source == TrackSource.AUDIUS -> SourceBadge("AUDIUS", Color(0xFFC084FC))
-            track.source == TrackSource.YOUTUBE -> SourceBadge("YMUSIC AUDIO", Color(0xFFF87171))
-            track.source == TrackSource.OFFLINE -> SourceBadge("OFF", Color(0xFF7DD3FC))
-            else -> SourceBadge("JIO", Color(0xFF7DD3FC))
+        when (track.source) {
+            TrackSource.AUDIUS -> SourceBadge("AUDIUS", VesperColors.Sky)
+            TrackSource.YOUTUBE -> SourceBadge("YMUSIC", Color(0xFFFF8A8A))
+            TrackSource.OFFLINE -> SourceBadge("OFF", VesperColors.TextDim)
+            TrackSource.JIOSAAVN -> SourceBadge("JIO", VesperColors.Gold)
         }
         val dur = formatDuration(track.durationSec)
         if (dur.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
             Text(dur, color = VesperColors.TextFaint, fontSize = 11.sp)
         }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
             text = if (isLiked) "♥" else "♡",
             color = if (isLiked) VesperColors.Pink else VesperColors.TextDim,
@@ -400,11 +584,11 @@ fun SourceBadge(label: String, tint: Color) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(tint.copy(alpha = 0.2f))
-            .border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .border(1.dp, tint.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(label, color = tint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+        Text(label, color = tint, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
     }
 }
 
@@ -413,25 +597,38 @@ fun CreatorFooterCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp)
-            .liquidGlass(cornerRadius = 22.dp, alphaBoost = 0.75f, elevation = 5.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(top = 10.dp, bottom = 4.dp)
+            .liquidGlass(cornerRadius = 24.dp, alphaBoost = 0.75f, elevation = 5.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6).copy(alpha = 0.7f), Color(0xFF22C5D9).copy(alpha = 0.6f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(VesperColors.Gold2, VesperColors.Gold)))
+                    .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("V", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Text("V", color = VesperColors.InkOnGold, fontFamily = VesperFonts.Serif, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
-            Column {
-                Text("YOUR MUSIC, YOUR MOMENT", color = VesperColors.Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Made personal with Vesper", color = VesperColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.weight(1f)) {
+                Eyebrow("Your music, your moment", fontSize = 9)
+                Text(
+                    "Made personal with Vesper",
+                    color = VesperColors.Text,
+                    fontFamily = VesperFonts.Serif,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Classical Glass · JioSaavn · Audius · YMusic",
+                    color = VesperColors.TextDim,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -508,7 +508,7 @@ function ensureEQ(){
 function applyEQ(){if(!actx)return;eqNodes.forEach((n,i)=>n.gain.setTargetAtTime(P.settings.equEnabled?(P.settings.eqGains[i]||0):0,actx.currentTime,0.05))}
 
 /* ============ UI update: player chrome ============ */
-function isHorizontal(){return window.matchMedia("(orientation: landscape) and (min-width:700px)").matches}
+function isHorizontal(){return window.matchMedia("(orientation: landscape) and (min-width:700px)").matches || !!window.vesperDesktop?.isDesktop}
 function syncTonearm(){
   const arm=$("#tonearm"); if(!arm)return;
   const dur=mdur();
@@ -1364,6 +1364,13 @@ $("#splash").addEventListener("click",dismissSplash);
   renderProfile();
   renderLibrary();
   renderControlsPane(); renderQueue(); renderEQ();
+  // force horizontal stage on desktop
+  if (window.vesperDesktop?.isDesktop) {
+    document.body.classList.add("desktop");
+    // also set the horizontal layout flags the user might expect
+    S.hPane = "controls";
+    S.drawer = "lyrics";
+  }
   // restore queue/track (paused), re-resolve only when user presses play if offline file missing is handled in loadTrack
   if(P.lastQueue&&P.lastQueue.length){
     S.queue=P.lastQueue;S.qi=clamp(P.lastQueueIndex,0,S.queue.length-1);S.track=S.queue[S.qi];

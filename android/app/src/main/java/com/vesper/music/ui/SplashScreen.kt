@@ -38,14 +38,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Minimal monochrome launch sequence. Compose animations are synchronized to display frames. */
+@file:Suppress("DeprecatedApi")
+
+/** Minimal Classical Glass launch sequence — ink / ivory / gold with serif wordmark. */
 @Composable
 fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     var started by remember { mutableStateOf(false) }
@@ -79,7 +81,7 @@ fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(VesperColors.InkDeep)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -88,54 +90,56 @@ fun SplashScreen(onFinished: () -> Unit, reduceMotion: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Canvas(Modifier.size(144.dp).scale(0.92f + reveal * 0.08f).alpha(reveal)) {
-                val barWidth = size.width * 0.092f
-                val gap = size.width * 0.073f
+            Canvas(Modifier.size(164.dp).scale(0.96f + reveal * 0.04f).alpha(reveal)) {
+                val barWidth = size.width * 0.108f
+                val gap = size.width * 0.062f
                 val total = barWidth * 5 + gap * 4
                 val left = (size.width - total) / 2f
                 val centerY = size.height / 2f
                 repeat(5) { i ->
-                    val wave = if (reduceMotion) 0.86f else 0.62f + 0.38f * ((sin(phase + i * 0.68f) + 1f) / 2f)
+                    val wave = if (reduceMotion) 0.82f else 0.60f + 0.4f * ((sin(phase + i * 0.68f) + 1f) / 2f)
                     val nominal = floatArrayOf(0.38f, 0.64f, 0.94f, 0.66f, 0.4f)[i]
                     val barHeight = size.height * nominal * wave
                     drawRoundRect(
-                        color = Color.White,
+                        color = VesperColors.Gold2.copy(alpha = wave * 0.72f),
                         topLeft = Offset(left + i * (barWidth + gap), centerY - barHeight / 2f),
                         size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(barWidth, barWidth),
+                        cornerRadius = CornerRadius(barWidth * 0.54f, barWidth * 0.54f),
                     )
                 }
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.2f * reveal),
-                    radius = size.width * 0.46f,
-                    style = Stroke(width = size.width * 0.008f),
+                    color = VesperColors.Gold2.copy(alpha = 0.16f * reveal),
+                    radius = size.width * 0.48f,
+                    style = Stroke(width = size.width * 0.006f),
                 )
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = "VESPER",
-                color = Color.White.copy(alpha = wordmark),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 8.sp,
+                color = VesperColors.Gold2.copy(alpha = wordmark),
+                fontFamily = VesperFonts.Serif,
+                fontSize = 38.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 6.sp,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "MUSIC, IN ITS PUREST FORM",
-                color = Color.White.copy(alpha = wordmark * 0.48f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 2.1.sp,
+                text = "CLASSICAL GLASS",
+                color = VesperColors.Text.copy(alpha = wordmark * 0.52f),
+                fontFamily = VesperFonts.Serif,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.6.sp,
             )
         }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 30.dp)
-                .size(width = 40.dp, height = 2.dp)
+                .padding(bottom = 28.dp)
+                .size(width = 44.dp, height = 2.dp)
                 .alpha(wordmark * 0.5f)
-                .background(Color.White, CircleShape),
+                .background(VesperColors.Gold2, CircleShape),
         )
     }
 }

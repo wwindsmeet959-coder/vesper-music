@@ -373,7 +373,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
   .hpage{overflow-y:auto;min-height:0}
   #stageH .wave{height:46px}
 }
-.h-left{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+html.body.desktop .stage-h,
+html.body.desktop .h-left,
+html.body.desktop .hpanel,
+html.body.desktop .hpage,
+html.body.desktop .stage-h,
+html.body.desktop .h-left,
+html.body.desktop .hpanel{display:block!important}
+html.body.desktop .stage-v{display:none!important}
+html.body.desktop .h-left{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
+html.body.desktop #drawer{display:none!important}
 .h-actions{display:flex;gap:9px;margin-top:12px}
 .pillbtn{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:99px;border:1px solid var(--line2);font-size:12px;font-weight:700;background:rgba(255,255,255,.05)}
 .pillbtn.on{color:var(--gold2);border-color:rgba(201,168,106,.55)}
