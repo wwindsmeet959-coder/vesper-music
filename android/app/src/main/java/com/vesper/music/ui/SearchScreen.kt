@@ -89,7 +89,7 @@ fun SearchScreen(
                     fontWeight = FontWeight.Black,
                 )
                 Text(
-                    text = "Live cross-search across JioSaavn, Audius & YMusic Audio.",
+                    text = "Search your music across the full catalogue.",
                     color = VesperColors.TextDim,
                     fontSize = 12.5.sp,
                 )
@@ -194,10 +194,7 @@ fun SearchScreen(
                 val srcInfo = buildString {
                     append("${ui.searchResults.size} results")
                     val parts = mutableListOf<String>()
-                    if (ui.searchJioCount > 0) parts.add("JioSaavn")
-                    if (ui.searchAudiusCount > 0) parts.add("Audius")
-                    if (ui.searchYoutubeCount > 0) parts.add("YMusic Audio")
-                    if (parts.isNotEmpty()) append(" · ${parts.joinToString(" + ")}")
+                    if (ui.searchResults.isNotEmpty()) append(" · ready to play")
                 }
                 Text(srcInfo, color = VesperColors.TextDim, fontSize = 12.5.sp)
             }

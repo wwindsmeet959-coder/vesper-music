@@ -50,14 +50,15 @@ class VesperStore(context: Context) {
         val raw = prefs.getString("state", null) ?: return VesperPersistedState()
         return runCatching {
             val o = JSONObject(raw)
-            val recent = o.optJSONArray("recent").toTrackList()
-            val likes = o.optJSONArray("likes").toTrackList()
-            val offline = o.optJSONArray("offlineTracks").toTrackList()
+            fun currentAudio(list: List<VesperTrack>) = list.filter { it.source != TrackSource.AUDIUS }
+            val recent = currentAudio(o.optJSONArray("recent").toTrackList())
+            val likes = currentAudio(o.optJSONArray("likes").toTrackList())
+            val offline = currentAudio(o.optJSONArray("offlineTracks").toTrackList())
             val playlists = buildList {
                 val arr = o.optJSONArray("playlists") ?: return@buildList
                 for (i in 0 until arr.length()) {
                     val p = arr.optJSONObject(i) ?: continue
-                    val tracks = p.optJSONArray("tracks").toTrackList()
+                    val tracks = currentAudio(p.optJSONArray("tracks").toTrackList())
                     add(
                         VesperPlaylist(
                             id = p.optString("id"),
@@ -77,7 +78,7 @@ class VesperStore(context: Context) {
                 obj.keys().forEach { k ->
                     val entry = obj.optJSONObject(k) ?: return@forEach
                     val t = entry.optJSONObject("track")?.toTrack() ?: return@forEach
-                    put(k, entry.optInt("count", 1) to t)
+                    if (t.source != TrackSource.AUDIUS) put(k, entry.optInt("count", 1) to t)
                 }
             }
             val artists = buildMap {
@@ -118,7 +119,7 @@ class VesperStore(context: Context) {
                 } ?: listOf(0, 0, 0, 0, 0),
                 historyEnabled = o.optBoolean("historyEnabled", true),
                 recentSearches = (o.optJSONArray("recentSearches")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()).take(10),
-                lastQueue = o.optJSONArray("lastQueue").toTrackList(),
+                lastQueue = currentAudio(o.optJSONArray("lastQueue").toTrackList()),
                 lastQueueIndex = o.optInt("lastQueueIndex", -1),
                 lastPositionMs = o.optLong("lastPositionMs", 0L).coerceAtLeast(0L),
                 lyricsOffsetMs = o.optLong("lyricsOffsetMs", 0L).coerceIn(-10_000L, 10_000L),

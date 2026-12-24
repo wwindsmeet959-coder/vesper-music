@@ -46,7 +46,7 @@ function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(P))}catch(e){}}
 const EQ_PRESETS={flat:{label:"Flat",gains:[0,0,0,0,0]},bass:{label:"Bass Boost",gains:[7,4,0,1,2]},vocal:{label:"Vocal",gains:[-2,1,5,4,1]},night:{label:"Late Night",gains:[4,2,0,-3,-4]},hall:{label:"Concert Hall",gains:[5,2,-1,3,5]},electronic:{label:"Electronic",gains:[6,3,0,4,6]}};
 const LYRIC_STYLES=["Verse","Wave","Halo","Constellation","Minimal"];
 
-/* ============ source helpers (JioSaavn · Audius · YMusic) ============ */
+/* Internal stream routing. Provider names stay out of the interface. */
 function sourceKey(t){
   if(!t)return "jiosaavn";
   if(t.demo)return "demo";
@@ -64,30 +64,24 @@ function primaryArtist(t){return artistOf(t).split(/,|&|feat\.?|ft\.?/i)[0].trim
 function isSaavnUrl(url){try{return /(^|\.)saavncdn\.com$/i.test(new URL(url,location.href).hostname)}catch(e){return false}}
 function sourceBadgeHTML(t){
   const k=sourceKey(t);
-  if(k==="demo")return `<span class="badge off">DEMO TONE</span>`;
+  if(k==="demo")return `<span class="badge off">DEMO</span>`;
   if(k==="offline")return `<span class="badge off">OFFLINE</span>`;
-  if(k==="audius")return `<span class="badge audius">AUDIUS</span>`;
-  if(k==="youtube")return `<span class="badge ym">YMUSIC</span>`;
-  return t.supports320?`<span class="badge">320</span>`:`<span class="badge">JIOSAAVN</span>`;
+  return t.supports320?`<span class="badge">320</span>`:"";
 }
 function applySourceLabels(t,r){
   if(!t)return;
-  const k=sourceKey(t); let label="JioSaavn", badge="JIOSAAVN";
-  if(k==="demo"){label="Offline demo synth";badge="OFFLINE DEMO"}
-  else if(k==="offline"){label="Offline Vault";badge="OFFLINE VAULT"}
-  else if(r&&r.alt){
-    const src=sourceKey(r.alt)==="audius"?"Audius":"JioSaavn";
-    label=`via ${src}${r.bitrate?` • ${r.bitrate} kbps`:""}`;
-    badge=`${src.toUpperCase()}${r.bitrate?` · ${r.bitrate}`:""}`;
-  }else{
-    const eff=r?.source||k;
-    if(eff==="audius"){label="Audius";badge="AUDIUS"}
-    else if(eff==="youtube"){label="YMusic Audio";badge="YMUSIC AUDIO"}
-    else{label=`JioSaavn${r?.bitrate?` • ${r.bitrate} kbps`:""}`;badge=`JIOSAAVN${r?.bitrate?` · ${r.bitrate}`:""}`}
-  }
+  const k=sourceKey(t), label=k==="offline"?"Offline":k==="demo"?"Demo audio":"Vesper";
+  const badge=k==="offline"?"OFFLINE":k==="demo"?"DEMO":"STREAM";
   const ps=$("#plSource"); if(ps)ps.textContent=label;
   const ab=$("#artBadge"); if(ab)ab.textContent=badge;
 }
+// Remove unavailable legacy catalogue entries left in previous local saves.
+P.likes=P.likes.filter(t=>sourceKey(t)!=="audius");
+P.recent=P.recent.filter(t=>sourceKey(t)!=="audius");
+P.lastQueue=P.lastQueue.filter(t=>sourceKey(t)!=="audius");
+P.playlists=P.playlists.map(p=>({...p,tracks:(p.tracks||[]).filter(t=>sourceKey(t)!=="audius")}));
+Object.keys(P.playCounts).forEach(k=>{if(sourceKey(P.playCounts[k]?.track)==="audius")delete P.playCounts[k]});
+save();
 
 /* ============ offline demo synth (fallback tones used only when live sources are unreachable) ============ */
 const DEMO_TRACKS=[
@@ -186,7 +180,7 @@ function pollYMusicStatus(){
       const state=await api("/api/ymusic/status");if(!nativeYMusic)return;
       ymusicState={...ymusicState,...state};
       S.buffering=!!state.buffering;
-      if(state.error&&state.error!==yMusicErrorShown){yMusicErrorShown=state.error;toast("YMusic: "+state.error)}
+      if(state.error&&state.error!==yMusicErrorShown){yMusicErrorShown=state.error;toast("Audio playback couldn't continue. Try another track.")}
       if(typeof state.playing==="boolean"&&state.playing!==S.playing)setPlayingUI(state.playing);
       updateTimes();if($("#player").classList.contains("open")||S.playing)updateLyrics();
       if(state.ended&&!yMusicEndedHandled){yMusicEndedHandled=true;handleEnded()}
@@ -201,14 +195,14 @@ function setPlayingUI(on){
 }
 async function playMedia(){
   if(demo){ensureDemoAudio(demo.track); if(demoCtx&&demoCtx.state==="suspended")await demoCtx.resume().catch(()=>{}); demo.playing=true; setPlayingUI(true); return}
-  if(nativeYMusic){try{await apiPost("/api/ymusic/command",{command:"play"});setPlayingUI(true)}catch(e){toast(e.message||"YMusic player unavailable")}return}
+  if(nativeYMusic){try{await apiPost("/api/ymusic/command",{command:"play"});setPlayingUI(true)}catch(e){toast(e.message||"Audio player unavailable")}return}
   try{ if(typeof actx!=="undefined"&&actx&&actx.state==="suspended")actx.resume().catch(()=>{}); await activeAudio.play() }catch(e){toast("Tap play again")}
 }
-function pauseMedia(){ if(demo){demo.playing=false; setPlayingUI(false); persistQueue(); return} if(nativeYMusic){apiPost("/api/ymusic/command",{command:"pause"}).then(()=>setPlayingUI(false)).catch(e=>toast(e.message));return} activeAudio.pause() }
+function pauseMedia(){ if(demo){demo.playing=false; setPlayingUI(false); persistQueue(); return} if(nativeYMusic){apiPost("/api/ymusic/command",{command:"pause"}).then(()=>setPlayingUI(false)).catch(()=>toast("Audio player unavailable"));return} activeAudio.pause() }
 function seekMedia(sec){
   sec=clamp(+sec||0,0,Math.max(0,mdur()));
   if(demo){demo.t=sec; demoStep=-1; updateTimes(); updateLyrics(true); return}
-  if(nativeYMusic){ymusicState.positionMs=Math.round(sec*1000);apiPost("/api/ymusic/command",{command:"seek",positionMs:ymusicState.positionMs}).catch(e=>toast(e.message));updateTimes();return}
+  if(nativeYMusic){ymusicState.positionMs=Math.round(sec*1000);apiPost("/api/ymusic/command",{command:"seek",positionMs:ymusicState.positionMs}).catch(()=>toast("Audio player unavailable"));updateTimes();return}
   activeAudio.currentTime=sec; updateTimes();
 }
 function handleEnded(){
@@ -291,12 +285,12 @@ function rowHTML(t,i,queue){const cur=S.track&&S.track.id===t.id;const a=artistO
   <button class="like ${isLiked(t.id)?"on":""}" data-like="${esc(t.id)}" title="Like">${isLiked(t.id)?"♥":"♡"}</button></div>`}
 function cardHTML(t,i,queue){return `<button class="card glass" data-card="${i}">${artHTML(t)}<h4>${esc(t.title)}</h4><p>${esc(artistOf(t)||"")}</p></button>`}
 function bindTrackClicks(scope){
-  scope.querySelectorAll("[data-card]").forEach(el=>el.addEventListener("click",()=>playQueue(scope._queue||S.queue,+el.dataset.card,true)));
+  scope.querySelectorAll("[data-card]").forEach(el=>el.addEventListener("click",()=>playQueue(scope._queue||S.queue,+el.dataset.card,true,false,scope._mixArtists)));
   scope.querySelectorAll("[data-like]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();toggleLikeById(el.dataset.like)}));
 }
-function renderList(el,list){registerTracks(list);el._queue=list;el.innerHTML=list.length?list.map((t,i)=>{const w=document.createElement("div");w.innerHTML=rowHTML(t,i);const r=w.firstElementChild;r.dataset.q=JSON.stringify(list.map(x=>x.id));return r.outerHTML}).join(""):`<div class="empty"><span class="serif">Nothing here yet</span>Try a search, or press play somewhere.</div>`;bindTrackClicks(el);
+function renderList(el,list,mixArtists=false){registerTracks(list);el._queue=list;el._mixArtists=mixArtists;el.innerHTML=list.length?list.map((t,i)=>{const w=document.createElement("div");w.innerHTML=rowHTML(t,i);const r=w.firstElementChild;r.dataset.q=JSON.stringify(list.map(x=>x.id));return r.outerHTML}).join(""):`<div class="empty"><span class="serif">Nothing here yet</span>Try a search, or press play somewhere.</div>`;bindTrackClicks(el);
   // clicks resolve queue by ids captured in dataset via lookup map
-  el.querySelectorAll("[data-qi]").forEach(r=>r.addEventListener("click",e=>{if(e.target.closest("[data-like]")||e.target.closest("button"))return;const ids=JSON.parse(r.dataset.q);const q=ids.map(id=>findTrack(id,list)).filter(Boolean);playQueue(q,+r.dataset.qi,true)}));
+  el.querySelectorAll("[data-qi]").forEach(r=>r.addEventListener("click",e=>{if(e.target.closest("[data-like]")||e.target.closest("button"))return;const ids=JSON.parse(r.dataset.q);const q=ids.map(id=>findTrack(id,list)).filter(Boolean);playQueue(q,+r.dataset.qi,true,false,el._mixArtists)}));
 }
 const trackCache=new Map();
 function findTrack(id,fallback){return trackCache.get(id)||offlineTracks.find(t=>t.id===id)||(fallback||[]).find(t=>t.id===id)}
@@ -330,7 +324,7 @@ function updateStreak(){
   P.streakCount=P.streakLastDate===y?P.streakCount+1:1; P.streakLastDate=today; save();
 }
 
-/* ============ playback core (JioSaavn · Audius · native YMusic) ============ */
+/* ============ playback core ============ */
 let currentObjectUrl=null;
 async function resolveSong(t){
   if(t.source==="offline"||t._offline){
@@ -355,9 +349,10 @@ function coreTitle(s){
     .replace(/\b(official|video|lyrics?|full song|audio|4k|8k|hd|music video|song)\b/gi," ")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim().toLowerCase();
 }
-async function playQueue(list,idx,open=false,allowAnchorRepeat=false){
+async function playQueue(list,idx,open=false,allowAnchorRepeat=false,mixArtists=false){
   list=(list||[]).filter(Boolean); if(!list.length)return;
   idx=clamp(idx,0,list.length-1);
+  if(mixArtists){const seed=list[idx];const pool=[...list,...tasteMix(),...(S.home?.latest||[]),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.chill||[])];list=radioQueue(seed,pool);idx=0;allowAnchorRepeat=true}
   if(!allowAnchorRepeat){
     const rotated=[...list.slice(idx),...list.slice(0,idx)];
     const seen=new Set();
@@ -400,7 +395,7 @@ async function loadTrack(t,autoplay){
     }catch(error){
       if(S.track!==t)return;
       nativeYMusic=false;ymusicState.playing=false;S.lyricsLoading=false;renderLyrics();setPlayingUI(false);
-      toast(`YMusic couldn't start: ${error.message||"native desktop player unavailable"}`);
+      toast(`This audio stream couldn't start: ${error.message||"player unavailable"}`);
     }
     return;
   }
@@ -467,7 +462,7 @@ function nextTrack(manual=true){
   let n;
   if(S.shuffle&&S.queue.length>1){do{n=Math.floor(Math.random()*S.queue.length)}while(n===S.qi)}
   else{n=S.qi+1;if(n>=S.queue.length){if(S.repeat==="all")n=0;else{if(manual)toast("End of queue");return false}}}
-  S.qi=n; loadTrack(S.queue[n],true).then(persistQueue); return true;
+  S.qi=n; loadTrack(S.queue[n],true).then(persistQueue); if(S.queue.length-S.qi<=4)refillQueueIfNeeded(); return true;
 }
 const liveOnly=list=>(list||[]).filter(t=>t&&t.mediaKind!=="video"&&sourceKey(t)!=="youtube");
 const SPECIAL_AUDIO=/\b(instrumental|karaoke|backing track|no vocals?|only[\s-]*vocals?|vocals?[\s-]*only|acapella|a cappella|stems?)\b/i;
@@ -499,17 +494,28 @@ function radioQueue(seed,candidates){
   return queue;
 }
 async function autoplayContinue(){
-  if(!P.settings.autoplaySimilar||!S.track)return false;
-  toast("Autoplay · finding similar…");
+  if(!S.track)return false;
   let list=[];
   if(API&&!S.track.demo){
     try{const q=`${primaryArtist(S.track)} similar songs`;const d=await api("/api/search",{q,n:32});list=audioList(d.results)}catch(e){}
   }
-  const pool=[...list,...tasteMix(),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.audiusTrending||[])];
-  const queue=radioQueue(S.track,pool).filter((t,i)=>i===0||t.id===S.track.id||!S.queue.some(q=>coreTitle(q.title)===coreTitle(t.title)));
+  const pool=[...list,...tasteMix(),...(S.home?.latest||[]),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.chill||[])];
+  const queue=radioQueue(S.track,pool);
   if(queue.length<2)return false;
   S.queue=[...S.queue,...queue.slice(1)]; S.qi=S.queue.length-queue.length+1;
   await loadTrack(S.queue[S.qi],true); persistQueue(); return true;
+}
+let queueRefillPending=false;
+async function refillQueueIfNeeded(){
+  if(queueRefillPending||!S.track||S.queue.length-S.qi>4)return;
+  queueRefillPending=true;
+  try{
+    let discovered=[];
+    if(API&&!S.track.demo){try{const d=await api("/api/search",{q:`${primaryArtist(S.track)} songs`,n:36});discovered=audioList(d.results)}catch(e){}}
+    const pool=[...discovered,...tasteMix(),...(S.home?.latest||[]),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.chill||[])];
+    const batch=radioQueue(S.track,pool).slice(1);
+    if(batch.length){registerTracks(batch);S.queue.push(...batch);persistQueue();renderQueue()}
+  }finally{queueRefillPending=false}
 }
 async function shareTrack(){
   const t=S.track; if(!t)return;
@@ -523,7 +529,7 @@ async function startRadio(){
   const primary=primaryArtist(t)||t.title;
   let list=[];
   if(API&&!t.demo){try{const d=await api("/api/search",{q:`${primary} similar artists songs`,n:32});list=audioList(d.results)}catch(e){}}
-  const pool=[...list,...tasteMix(),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.audiusTrending||[])];
+  const pool=[...list,...tasteMix(),...(S.home?.latest||[]),...(S.home?.trending||[]),...(S.home?.global||[]),...(S.home?.chill||[])];
   const queue=radioQueue(t,pool);
   if(queue.length<2){toast("Not enough different songs for this radio yet");return}
   registerTracks(queue); playQueue(queue,0,true,true); toast(`Radio · ${primary}`);
@@ -535,7 +541,7 @@ function prevTrack(){
   S.qi=n; loadTrack(S.queue[n],true).then(persistQueue);
 }
 function seekFrac(f){seekMedia(clamp(f,0,1)*mdur())}
-function cycleSpeed(){S.speedIdx=(S.speedIdx+1)%S.speeds.length;audio.playbackRate=S.speeds[S.speedIdx];audioPlain.playbackRate=S.speeds[S.speedIdx];if(nativeYMusic)apiPost("/api/ymusic/command",{command:"speed",value:S.speeds[S.speedIdx]}).catch(e=>toast(e.message));if(demo)demoStep=-1;toast("Speed "+S.speeds[S.speedIdx]+"×");updateTransportButtons()}
+function cycleSpeed(){S.speedIdx=(S.speedIdx+1)%S.speeds.length;audio.playbackRate=S.speeds[S.speedIdx];audioPlain.playbackRate=S.speeds[S.speedIdx];if(nativeYMusic)apiPost("/api/ymusic/command",{command:"speed",value:S.speeds[S.speedIdx]}).catch(()=>toast("Audio player unavailable"));if(demo)demoStep=-1;toast("Speed "+S.speeds[S.speedIdx]+"×");updateTransportButtons()}
 function cycleRepeat(){S.repeat=S.repeat==="off"?"all":S.repeat==="all"?"one":"off";toast("Repeat "+S.repeat);updateTransportButtons()}
 function toggleShuffle(){S.shuffle=!S.shuffle;toast(S.shuffle?"Shuffle on":"Shuffle off");updateTransportButtons()}
 function cycleSleep(){
@@ -570,7 +576,7 @@ function onMediaError(el){
   }
   toast(`Couldn't play “${S.track.title}” — stream error`);setPlayingUI(false);
 }
-/* ============ EQ (real WebAudio, applies to CORS-enabled streams like JioSaavn & offline) ============ */
+/* ============ EQ (real WebAudio processing for supported streams) ============ */
 let actx=null,eqNodes=[],analyser=null,eqSource=null;
 function ensureEQ(){
   if(actx)return true;
@@ -783,7 +789,7 @@ function renderControlsPane(){
   const sleepLeft=S.sleepMin?Math.max(0,Math.round((S.sleepEndAt-Date.now())/1000)):0;
   const k=S.track?sourceKey(S.track):"jiosaavn";
   const savedOff=!!(S.track&&offlineTracks.some(x=>x.id===S.track.id));
-  const badge=k==="audius"?"AUDIUS":k==="youtube"?"YMUSIC":k==="offline"?"OFFLINE":S.bitrate?S.bitrate+" KBPS":"STREAM";
+  const badge=k==="offline"?"OFFLINE":k==="demo"?"DEMO":S.bitrate?S.bitrate+" KBPS":"STREAM";
   el.innerHTML=`
     <div class="pane-head"><span class="serif">Controls</span><span class="badge">${badge}</span></div>
     <div class="volrow"><span>🔈</span><input type="range" class="vol" id="volRange" min="0" max="100" value="${Math.round(S.volume*100)}"><span>🔊</span></div>
@@ -793,7 +799,7 @@ function renderControlsPane(){
     <div class="setrow"><div class="meta"><b>A–B loop</b><p>${S.loopA==null?"Tap to set point A":S.loopB==null?`A set at ${fmt(S.loopA)} · tap for B`:`${fmt(S.loopA)} → ${fmt(S.loopB)} · tap to clear`}</p></div><button class="mini gold" id="ctlAB">A–B</button></div>
     <div class="setrow"><div class="meta"><b>Radio from this artist</b><p>Builds a station around the current artist.</p></div><button class="mini gold" id="ctlRadio">Start radio</button></div>
     <div class="setrow"><div class="meta"><b>Offline vault</b><p>${savedOff?"Saved on this device — plays without the network.":"Keep this track on-device for offline listening."}</p></div><button class="mini ${savedOff?"":"gold"}" id="ctlOffline" ${savedOff?"disabled":""}>${savedOff?"In vault ✓":"Save offline"}</button></div>
-    <div class="setrow"><div class="meta"><b>Autoplay similar</b><p>When the queue ends, keep playing songs like this one.</p></div><button class="toggle ${P.settings.autoplaySimilar?"on":""}" id="tglAutoplay" role="switch" aria-checked="${P.settings.autoplaySimilar}"></button></div>
+    <div class="setrow"><div class="meta"><b>Keep music flowing</b><p>A fresh mixed queue is added near the end and continues while playback is active.</p></div><span class="badge">ON</span></div>
     <div class="setrow" style="border-bottom:0"><div class="meta"><b>End crossfade</b><p>Fade the last 3 seconds of a track into the next one.</p></div><button class="toggle ${P.settings.crossfade?"on":""}" id="tglCross" role="switch" aria-checked="${P.settings.crossfade}"></button></div>`;
   const vr=$("#volRange"); if(vr){const upd=()=>{vr.style.setProperty("--fill",vr.value+"%")};upd();vr.addEventListener("input",()=>{S.volume=vr.value/100;applyVolumes(S.volume);P.settings.volume=S.volume;save();upd()})}
   const sp=$("#ctlSpeed"); if(sp)sp.addEventListener("click",cycleSpeed);
@@ -802,7 +808,6 @@ function renderControlsPane(){
   const tg=$("#tglCross"); if(tg)tg.addEventListener("click",()=>{P.settings.crossfade=!P.settings.crossfade;save();if(!P.settings.crossfade)applyVolumes(S.volume);renderControlsPane();toast(P.settings.crossfade?"End crossfade on":"End crossfade off")});
   const rd=$("#ctlRadio"); if(rd)rd.addEventListener("click",startRadio);
   const of=$("#ctlOffline"); if(of)of.addEventListener("click",()=>saveCurrentOffline(of));
-  const ap=$("#tglAutoplay"); if(ap)ap.addEventListener("click",()=>{P.settings.autoplaySimilar=!P.settings.autoplaySimilar;save();renderControlsPane();toast(P.settings.autoplaySimilar?"Autoplay similar on":"Autoplay off")});
 }
 function renderQueue(){
   const el=$("#paneQueue");
@@ -844,7 +849,7 @@ function renderEQ(){
   const labels=["60 Hz","230 Hz","910 Hz","3.6 kHz","14 kHz"];
   el.innerHTML=`<div class="pane-head"><span class="serif">Equaliser</span><span style="flex:1"></span>
     <button class="toggle ${P.settings.eqEnabled?"on":""}" id="tglEQ" role="switch" aria-checked="${P.settings.eqEnabled}"></button></div>
-    <p class="sub" style="font-size:12px;margin:2px 0 8px">${P.settings.eqEnabled?"Real WebAudio EQ — 5 bands through the player graph (JioSaavn & offline tracks).":"Turn EQ on to route JioSaavn & offline audio through the 5-band graph. Non-CORS streams play untouched."}</p>
+    <p class="sub" style="font-size:12px;margin:2px 0 8px">${P.settings.eqEnabled?"5-band equalizer is active for supported audio streams.":"Turn on the equalizer for supported audio streams. Some sources play untouched."}</p>
     <div class="pills" style="margin-bottom:8px">${Object.entries(EQ_PRESETS).map(([k,v])=>`<button data-preset="${k}" class="${P.settings.eqPreset===k?"on":""}">${v.label}</button>`).join("")}</div>
     ${labels.map((l,i)=>`<div class="eqband"><label>${l}</label><input type="range" class="eq" data-band="${i}" min="-12" max="12" value="${P.settings.eqGains[i]||0}"><span class="gv" data-gv="${i}">${(P.settings.eqGains[i]||0)>0?"+":""}${P.settings.eqGains[i]||0} dB</span></div>`).join("")}`;
   el.querySelectorAll(".eq").forEach(r=>{const upd=()=>r.style.setProperty("--fill",((+r.value+12)/24*100)+"%");upd();
@@ -1037,7 +1042,7 @@ function drawViz(ts){
 requestAnimationFrame(tick);
 
 /* ============ home / search / library / profile data ============ */
-const audioList=list=>(list||[]).filter(t=>t&&t.mediaKind!=="video");
+const audioList=list=>filterAudioIntent((list||[]).filter(t=>t&&t.mediaKind!=="video"&&sourceKey(t)!=="audius"));
 async function loadHome(forceRefresh=false){
   $("#latestList").innerHTML='<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   let feed=null;
@@ -1046,13 +1051,12 @@ async function loadHome(forceRefresh=false){
     S.home={
       latest:audioList(feed.latest),trending:audioList(feed.trending),
       global:audioList(feed.global),chill:audioList(feed.chill),
-      audiusTrending:audioList(feed.audiusTrending),
       playlists:(feed.playlists||[]).map(p=>({...p,tracks:audioList(p.tracks)})).filter(p=>p.tracks.length)
     };
   }else{
-    S.home={latest:[],trending:[],global:[],chill:[],audiusTrending:[],playlists:[]};
+    S.home={latest:[],trending:[],global:[],chill:[],playlists:[]};
   }
-  registerTracks([...(S.home.latest||[]),...(S.home.trending||[]),...(S.home.audiusTrending||[])]);
+  registerTracks([...(S.home.latest||[]),...(S.home.trending||[]),...(S.home.global||[]),...(S.home.chill||[])]);
   renderHome(); renderLibrary();
 }
 function tasteMix(){
@@ -1064,7 +1068,7 @@ function tasteMix(){
 function renderHomeBits(){renderHomeChips();renderProfile()}
 function renderHomeChips(){
   const mins=Math.round(((P.dailyActivity[new Date().toISOString().slice(0,10)]||0))/60);
-  $("#homeChips").innerHTML=`<span class="chip">🔥 <b>${P.streakCount}</b> day streak</span><span class="chip">♪ <b>${mins}</b> min today</span><span class="chip">Quality <b>${esc(P.quality==="auto"?"Auto":P.quality+" kbps")}</b></span><span class="chip">Sources <b>JioSaavn · Audius · YMusic</b></span>`;
+  $("#homeChips").innerHTML=`<span class="chip">🔥 <b>${P.streakCount}</b> day streak</span><span class="chip">♪ <b>${mins}</b> min today</span><span class="chip">Quality <b>${esc(P.quality==="auto"?"Auto":P.quality+" kbps")}</b></span><span class="chip">Music <b>Online · Offline</b></span>`;
 }
 function renderHome(){
   const feed=S.home||{latest:[],trending:[],playlists:[]};
@@ -1075,8 +1079,8 @@ function renderHome(){
     <div style="min-width:0"><h3 style="margin-top:0">${esc(heroTrack.title)}</h3><p class="sub" style="margin:0 0 12px">${esc(heroTrack.artist||"")}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="goldbtn" id="heroPlay">▶ Play</button><button class="ghostbtn" id="heroShuffle">⇄ Shuffle</button></div></div></div></div>`:"";
   const hp=$("#heroPlay"),hs=$("#heroShuffle");
-  if(hp)hp.addEventListener("click",()=>playQueue(feed.latest,0,true));
-  if(hs)hs.addEventListener("click",()=>{S.shuffle=true;playQueue(feed.latest,0,true);toast("Shuffle on")});
+  if(hp)hp.addEventListener("click",()=>playQueue(feed.latest,0,true,false,true));
+  if(hs)hs.addEventListener("click",()=>{S.shuffle=true;playQueue(feed.latest,0,true,false,true);toast("Shuffle on")});
   const mixes=[
     {rn:"I",title:"Your Rotation",sub:"Made from your listening",tracks:tasteMix(),from:"mix",bg:"linear-gradient(140deg,rgba(124,92,255,.5),rgba(10,10,20,.4))"},
     {rn:"II",title:"Late Night",sub:"Easy, slower picks",tracks:feed.chill||[],bg:"linear-gradient(140deg,rgba(56,89,199,.55),rgba(10,10,20,.4))"},
@@ -1084,41 +1088,29 @@ function renderHome(){
     {rn:"IV",title:"Global Pulse",sub:"Sounds from everywhere",tracks:feed.global||[],bg:"linear-gradient(140deg,rgba(31,138,110,.5),rgba(10,10,20,.4))"},
   ];
   $("#mixes").innerHTML=mixes.map((m,i)=>`<button class="mix" data-mix="${i}" style="background:${m.bg}"><span class="rn">${m.rn}.</span><h4>${m.title}</h4><p>${m.sub}</p><span class="n">${m.tracks.length} TRACKS</span></button>`).join("");
-  $$("#mixes [data-mix]").forEach(b=>b.addEventListener("click",()=>{const m=mixes[+b.dataset.mix];if(m.tracks.length)playQueue(m.tracks,0,true);else toast("Play something first — this shelf fills from your listening")}));
+  $$("#mixes [data-mix]").forEach(b=>b.addEventListener("click",()=>{const m=mixes[+b.dataset.mix];if(m.tracks.length)playQueue(m.tracks,0,true,false,true);else toast("Play something first — this shelf fills from your listening")}));
   // recent
   const rec=P.recent.slice(0,12);
   $("#secRecent").style.display=rec.length?"":"none";
-  const rr=$("#recentRow"); rr._queue=rec; rr.innerHTML=rec.map((t,i)=>cardHTML(t,i)).join("");
-  rr.querySelectorAll("[data-card]").forEach(el=>el.addEventListener("click",()=>playQueue(rec,+el.dataset.card,true)));
-  renderList($("#latestList"),feed.latest||[]);
-  renderList($("#trendList"),feed.trending||[]);
+  const rr=$("#recentRow"); rr._queue=rec; rr._mixArtists=true; rr.innerHTML=rec.map((t,i)=>cardHTML(t,i)).join("");
+  rr.querySelectorAll("[data-card]").forEach(el=>el.addEventListener("click",()=>playQueue(rec,+el.dataset.card,true,false,true)));
+  renderList($("#latestList"),feed.latest||[],true);
+  renderList($("#trendList"),feed.trending||[],true);
   const freq=Object.values(P.playCounts).sort((a,b)=>b.count-a.count).slice(0,8).map(c=>c.track);
-  $("#secFreq").style.display=freq.length?"":"none"; renderList($("#freqList"),freq);
-  // Audius picks row
-  const ar=$("#audiusRow"), asec=$("#secAudius"), audius=feed.audiusTrending||[];
-  if(asec)asec.style.display=audius.length?"":"none";
-  if(ar){
-    ar.innerHTML=audius.map((t,i)=>cardHTML(t,i)).join("");
-    ar._queue=audius;
-    ar.querySelectorAll("[data-card]").forEach(el=>el.addEventListener("click",()=>playQueue(audius,+el.dataset.card,true)));
-  }
+  $("#secFreq").style.display=freq.length?"":"none"; renderList($("#freqList"),freq,true);
   const sh=$("#shelfRow"); sh.innerHTML=(feed.playlists||[]).map((p,i)=>`<button class="card glass" data-shelf="${i}">${artHTML(p.tracks[0]||{title:p.title})}<h4>${esc(p.title)}</h4><p>${esc(p.subtitle||p.tracks.length+" tracks")}</p></button>`).join("");
   sh.querySelectorAll("[data-shelf]").forEach(el=>el.addEventListener("click",()=>openPlaylist((feed.playlists[+el.dataset.shelf])?.title,(feed.playlists[+el.dataset.shelf])?.tracks||[])));
 }
 function applySearchFilter(){
   const all=S.searchResults||[], f=S.srcFilter||"all";
   const results=f==="all"?all:all.filter(t=>sourceKey(t)===f);
-  renderList($("#searchResults"),results);
+  renderList($("#searchResults"),results,true);
   if(!results.length)$("#searchResults").innerHTML=`<div class="empty"><span class="serif">No matches in this source</span>Try “All” or another source chip.</div>`;
 }
 function renderSourceChips(results){
   const wrap=$("#sourceChips"); if(!wrap)return;
-  const defs=[["all","All"],["jiosaavn","JioSaavn"],["audius","Audius"],["youtube","YMusic"]];
-  const counts={all:results.length,jiosaavn:0,audius:0,youtube:0};
-  results.forEach(t=>{const k=sourceKey(t); if(counts[k]!==undefined)counts[k]++});
-  wrap.style.display="flex";
-  wrap.innerHTML=defs.map(([k,label])=>`<button class="chip ${S.srcFilter===k?"on":""}" data-src="${k}">${label} <b>${counts[k]||0}</b></button>`).join("");
-  wrap.querySelectorAll("[data-src]").forEach(b=>b.addEventListener("click",()=>{S.srcFilter=b.dataset.src;renderSourceChips(results);applySearchFilter()}));
+  wrap.style.display="none";
+  wrap.replaceChildren();
 }
 async function doSearch(q){
   q=(q||"").trim(); if(!q){$("#searchResults").innerHTML="";$("#searchCount").textContent="";$("#sourceChips").style.display="none";return}
@@ -1131,10 +1123,7 @@ async function doSearch(q){
     const d=await api("/api/search",{q,n:28});
     const results=filterAudioIntent(audioList(d.results),q);
     S.searchResults=results; S.srcFilter="all"; registerTracks(results);
-    const nJ=results.filter(t=>sourceKey(t)==="jiosaavn").length;
-    const nA=results.filter(t=>sourceKey(t)==="audius").length;
-    const nY=results.filter(t=>sourceKey(t)==="youtube").length;
-    $("#searchCount").textContent=`${results.length} TRACKS · ${nJ} JIOSAAVN · ${nA} AUDIUS · ${nY} YMUSIC`;
+    $("#searchCount").textContent=`${results.length} tracks · ready to play`;
     renderSourceChips(results);
     applySearchFilter();
     if(!results.length){$("#sourceChips").style.display="none";$("#searchResults").innerHTML=`<div class="empty"><span class="serif">No matches</span>Try a shorter title, or one of the mood tiles above.</div>`}
@@ -1170,7 +1159,7 @@ function renderLibrary(){
   pl.innerHTML=P.playlists.length?P.playlists.map((p,i)=>`<button class="plcard glass" data-pl="${i}">${artHTML((p.tracks||[])[0]||{title:p.title})}<span style="flex:1;min-width:0"><b class="serif" style="font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)}</b><span style="color:var(--dim);font-size:12px">${(p.tracks||[]).length} tracks</span></span><span style="color:var(--gold)">›</span></button>`).join(""):`<div class="empty"><span class="serif">No playlists yet</span>Your first shelf is one tap away.</div>`;
   pl.querySelectorAll("[data-pl]").forEach(b=>b.addEventListener("click",()=>{const p=P.playlists[+b.dataset.pl];openPlaylist(p.title,p.tracks||[],p.id)}));
   const shelves=(S.home?.playlists||[]);
-  $("#libShelves").innerHTML=shelves.map((p,i)=>`<button class="plcard glass" data-shelf2="${i}">${artHTML((p.tracks||[])[0]||{title:p.title})}<span style="flex:1;min-width:0"><b class="serif" style="font-size:17px;display:block">${esc(p.title)}</b><span style="color:var(--dim);font-size:12px">${esc(p.subtitle||"")} · ${(p.tracks||[]).length} tracks</span></span><span style="color:var(--gold)">›</span></button>`).join("")||`<div class="empty"><span class="serif">Shelves are loading</span>Curated mixes from JioSaavn, Audius and YMusic Audio appear here.</div>`;
+  $("#libShelves").innerHTML=shelves.map((p,i)=>`<button class="plcard glass" data-shelf2="${i}">${artHTML((p.tracks||[])[0]||{title:p.title})}<span style="flex:1;min-width:0"><b class="serif" style="font-size:17px;display:block">${esc(p.title)}</b><span style="color:var(--dim);font-size:12px">${esc(p.subtitle||"")} · ${(p.tracks||[]).length} tracks</span></span><span style="color:var(--gold)">›</span></button>`).join("")||`<div class="empty"><span class="serif">Shelves are loading</span>Your curated mixes will appear here.</div>`;
   $$("#libShelves [data-shelf2]").forEach(b=>b.addEventListener("click",()=>openPlaylist(shelves[+b.dataset.shelf2].title,shelves[+b.dataset.shelf2].tracks)));
   renderOffline();
 }
@@ -1180,7 +1169,7 @@ function openPlaylist(title,tracks,playlistId=null){
   const sheet=$("#sheet");
   sheet.innerHTML=`<div class="grab" style="width:44px;height:5px;border-radius:5px;background:rgba(255,255,255,.3);margin:4px auto 14px"></div>
     <div class="eyebrow">Playlist</div><h2 class="serif" style="font-size:30px;margin:6px 0 2px;font-weight:900">${esc(title)}</h2>
-    <p class="sub">${tracks.length} tracks · JioSaavn · Audius · YMusic</p>
+    <p class="sub">${tracks.length} tracks · Vesper music</p>
     <div style="display:flex;gap:9px;margin:14px 0 8px"><button class="goldbtn" id="plPlayAll">▶ Play all</button><button class="ghostbtn" id="plPlayShuffle">⇄ Shuffle</button>${playlistId?'<button class="ghostbtn" id="plDelete" style="color:#ff8f8f">Delete shelf</button>':""}</div>
     <div id="plTracks"></div>`;
   openSheet();

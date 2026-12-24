@@ -554,12 +554,7 @@ fun TrackRowItem(
             )
         }
         Spacer(Modifier.width(8.dp))
-        when (track.source) {
-            TrackSource.AUDIUS -> SourceBadge("AUDIUS", VesperColors.Sky)
-            TrackSource.YOUTUBE -> SourceBadge("YMUSIC", Color(0xFFFF8A8A))
-            TrackSource.OFFLINE -> SourceBadge("OFF", VesperColors.TextDim)
-            TrackSource.JIOSAAVN -> SourceBadge("JIO", VesperColors.Gold)
-        }
+        if (track.source == TrackSource.OFFLINE) SourceBadge("OFFLINE", VesperColors.TextDim)
         val dur = formatDuration(track.durationSec)
         if (dur.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
@@ -623,7 +618,7 @@ fun CreatorFooterCard() {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Classical Glass · JioSaavn · Audius · YMusic",
+                    "Classical Glass · Your music · Your vault",
                     color = VesperColors.TextDim,
                     fontSize = 11.sp,
                     maxLines = 1,

@@ -5,16 +5,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.text.Normalizer
 
-/** Audio-only provider registry combining JioSaavn, Audius, and the YMusic audio source. */
+/** Two audio-only catalogues with their real stream resolvers. */
 class MusicRepository(
     val jioSaavn: JioSaavnClient = JioSaavnClient(),
-    val audius: AudiusClient = AudiusClient(),
     val youtube: YouTubeClient = YouTubeClient(),
     val lyrics: LyricsClient = LyricsClient(),
 ) {
     private val musicProviders: List<MusicSourceProvider> = listOf(
         JioSaavnMusicProvider(jioSaavn),
-        AudiusMusicProvider(audius),
         YMusicAudioProvider(youtube),
     )
 
@@ -52,8 +50,8 @@ class MusicRepository(
         fun push(t: VesperTrack) {
             if (out.size >= maxTotal) return
             if (specialAudio.containsMatchIn("${t.title} ${t.album}")) return
-            // YMusic rows carry the channel as "artist", so title+artist dedupe misses the
-            // same song already found on JioSaavn/Audius. Dedupe those by core title + duration.
+            // Stream rows may carry a channel as "artist", so title+artist dedupe misses the
+            // same song already found by the other catalogue. Dedupe by title + duration.
             if (t.source == TrackSource.YOUTUBE) {
                 val tCore = coreTitle(t.title)
                 val tDur = t.durationSec
@@ -74,7 +72,7 @@ class MusicRepository(
         return out
     }
 
-    /** Keep cross-provider search visible and balanced instead of letting JioSaavn fill the cap. */
+    /** Interleave both catalogues so either can fill search results. */
     private fun mergeSearchResults(lists: List<List<VesperTrack>>, maxTotal: Int): List<VesperTrack> {
         val out = mutableListOf<VesperTrack>()
         val seenByProvider = HashSet<String>()
@@ -111,7 +109,7 @@ class MusicRepository(
         val chillDef = async { runCatching { filterAudioIntent("late night chill vibes", jioSaavn.searchSongs("late night lofi chill vibes", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
         val punjabiDef = async { runCatching { filterAudioIntent("punjabi hits", jioSaavn.searchSongs("ap dhillon karan aujla diljit", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
         val arijitDef = async { runCatching { filterAudioIntent("arijit singh songs", jioSaavn.searchSongs("arijit singh best songs", 12).map { it.toVesper() }) }.getOrDefault(emptyList()) }
-        val audiusDef = async { runCatching { audius.getTrending(12) }.getOrDefault(emptyList()) }
+        val ymusicTrendDef = async { runCatching { youtube.search("new trending songs", 12) }.getOrDefault(emptyList()) }
 
         val latest = latestDef.await().distinctBy { it.id }.take(12)
         val trending = trendDef.await().distinctBy { it.id }
@@ -119,7 +117,7 @@ class MusicRepository(
         val chill = chillDef.await().distinctBy { it.id }.take(10)
         val punjabi = punjabiDef.await().distinctBy { it.id }.take(10)
         val arijit = arijitDef.await().distinctBy { it.id }.take(10)
-        val audiusTrend = audiusDef.await()
+        val ymusicTrend = ymusicTrendDef.await()
 
         val playlists = listOf(
             VesperPlaylist(
@@ -132,13 +130,13 @@ class MusicRepository(
                 tracks = chill,
             ),
             VesperPlaylist(
-                id = "pl-audius-wave",
-                title = "Audius Underground",
-                subtitle = "Fresh indie, phonk & global drops",
-                mood = "AUDIUS",
-                colorStart = 0xFF4C1D95,
-                colorEnd = 0xFF7E22CE,
-                tracks = audiusTrend,
+                id = "pl-fresh-finds",
+                title = "Fresh Finds",
+                subtitle = "New sounds from across your music",
+                mood = "DISCOVERY",
+                colorStart = 0xFF6B4D2F,
+                colorEnd = 0xFFB58A55,
+                tracks = ymusicTrend,
             ),
             VesperPlaylist(
                 id = "pl-arijit-gold",
@@ -165,17 +163,17 @@ class MusicRepository(
                 mood = "GLOBAL",
                 colorStart = 0xFF1D3557,
                 colorEnd = 0xFF457B9D,
-                tracks = mergeDynamic(listOf(global, audiusTrend), 12),
+                tracks = mergeDynamic(listOf(global, ymusicTrend), 12),
             ),
         )
 
         HomeFeed(
             latest = latest,
-            trending = mergeDynamic(listOf(trending, audiusTrend.take(4)), 14),
-            global = mergeDynamic(listOf(global, audiusTrend.take(8)), 14),
+            trending = mergeDynamic(listOf(trending, ymusicTrend.take(4)), 14),
+            global = mergeDynamic(listOf(global, ymusicTrend.take(8)), 14),
             chill = chill,
             playlists = playlists,
-            audiusOnline = audiusTrend.isNotEmpty(),
+            audiusOnline = false,
         )
     }
 
@@ -194,7 +192,7 @@ class MusicRepository(
         SearchResponse(
             results = merged,
             jioCount = merged.count { it.source == TrackSource.JIOSAAVN },
-            audiusCount = merged.count { it.source == TrackSource.AUDIUS },
+            audiusCount = 0,
             youtubeCount = merged.count { it.source == TrackSource.YOUTUBE },
         )
     }
@@ -206,8 +204,7 @@ class MusicRepository(
     }
 
     /**
-     * Same song on another platform: Audius first (existing behaviour for JioSaavn failures),
-     * then YMusic Audio, then JioSaavn — whichever the failed track isn't already on. Used when a
+     * Same song from the other available catalog. Used when a
      * stream can't be resolved or playback errors, so one platform missing/breaking a song
      * doesn't stop it playing.
      */

@@ -9,8 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * YMusic audio-only (YouTube InnerTube) third dynamic source, mirroring [AudiusClient]: search always runs in
- * parallel in [MusicRepository] and its hits fill whatever JioSaavn/Audius don't have.
+ * Audio-only discovery source. Search runs alongside the primary catalog and fills missing results.
  *
  * Session values (api key/clientVersion/visitorData) are scraped from youtube.com once and
  * cached, like YMusic's session bootstrap — hardcoded clientVersions go stale.
@@ -215,8 +214,8 @@ class YouTubeClient {
         return VesperTrack(
             id = "yt:$videoId",
             title = title,
-            artist = runsText(vr.optJSONObject("ownerText")).trim().ifBlank { "YouTube" },
-            album = "YouTube",
+            artist = runsText(vr.optJSONObject("ownerText")).trim().ifBlank { "Unknown artist" },
+            album = "Single",
             durationSec = durationSec,
             imageUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
             supports320 = false,

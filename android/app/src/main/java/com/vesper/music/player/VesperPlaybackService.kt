@@ -200,7 +200,7 @@ class VesperPlaybackService : MediaLibraryService() {
         val target = queue[targetIndex]
         playbackScope.launch {
             val resolved = if (target.source == TrackSource.YOUTUBE) {
-                "" to "YMusic Audio"
+                "" to "Vesper"
             } else if (target.source == TrackSource.OFFLINE && !target.localUri.isNullOrBlank()) {
                 target.localUri to "Offline"
             } else {
@@ -210,7 +210,7 @@ class VesperPlaybackService : MediaLibraryService() {
                 .apply { if (resolved.first.isNotBlank()) setUri(resolved.first) }
                 .setMediaMetadata(
                     mediaItem(target).mediaMetadata.buildUpon()
-                        .setSubtitle(if (target.source == TrackSource.YOUTUBE) "YMusic Audio" else target.source.name)
+                        .setSubtitle(if (target.source == TrackSource.OFFLINE) "Offline" else "Vesper")
                         .build(),
                 )
                 .build()

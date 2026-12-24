@@ -185,7 +185,7 @@ private fun VesperApp(vm: VesperViewModel) {
         when (ui.activeTab) {
             NavTab.HOME -> HomeScreen(
                 ui = ui,
-                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true, mixArtists = true) },
                 onToggleLike = vm::toggleLike,
                 onClearRecent = vm::clearRecent,
                 onRefresh = vm::loadHomeFeed,
@@ -193,7 +193,7 @@ private fun VesperApp(vm: VesperViewModel) {
             NavTab.SEARCH -> SearchScreen(
                 ui = ui,
                 onQueryChange = vm::onSearchQueryChanged,
-                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true) },
+                onPlayQueue = { list, idx -> vm.playQueue(list, idx, openPlayer = true, mixArtists = true) },
                 onToggleLike = vm::toggleLike,
             )
             NavTab.LIBRARY -> LibraryScreen(
@@ -344,7 +344,7 @@ private fun VesperApp(vm: VesperViewModel) {
                 text = {
                     androidx.compose.foundation.layout.Column {
                         Text("Your music, shaped around you.", color = VesperColors.Violet, fontWeight = FontWeight.Bold)
-                        Text("Stream from JioSaavn and Audius, save local tracks, tune synced lyrics, and manage your queue in the player.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Discover and stream music, save local tracks, follow synced lyrics, and manage your queue in the player.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("Vesper can show playback controls and optional lyrics in Android notifications. You can change that any time in Profile.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         Text("Likes and listening history personalize Your Vesper Mix. History tracking can be paused or cleared in Profile.", color = VesperColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     }

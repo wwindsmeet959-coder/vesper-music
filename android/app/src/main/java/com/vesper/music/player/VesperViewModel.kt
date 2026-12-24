@@ -152,6 +152,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var statAccumulator = 0L
     private var lastQueueSaveMs = 0L
     private var lastWidgetTrackId: String? = null
+    private var queueRefillJob: Job? = null
 
     init {
         updateStreak()
@@ -186,6 +187,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 fetchLyrics(next)
                 recordPlay(next)
+                refillDiscoveryQueueIfNeeded()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -202,7 +204,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             override fun onPlayerError(error: PlaybackException) {
                 val failed = _ui.value.currentTrack ?: return
                 if (failed.source == TrackSource.YOUTUBE) {
-                    showToast("YMusic couldn't play this audio. Try another YMusic result.")
+                    showToast("This audio stream could not be played. Try another result.")
                     return
                 }
                 viewModelScope.launch {
@@ -215,7 +217,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                     val index = _ui.value.queueIndex
                     if (index in queue.indices) queue[index] = alternative
                     _ui.update { it.copy(queue = queue, currentTrack = alternative) }
-                    showToast("Trying the ${alternative.source.name.lowercase().replaceFirstChar { it.titlecase() }} version")
+                    showToast("Trying another stream for this track")
                     startTrack(alternative, direction = 0)
                 }
             }
@@ -355,13 +357,13 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         if (exoPlayer.currentMediaItem != null) return
         viewModelScope.launch {
             val resolved = if (track.source == TrackSource.YOUTUBE) {
-                "" to "YMusic Audio"
+                "" to "STREAM"
             } else {
                 repo.resolveStreamUrl(track, _ui.value.persisted.quality)
             } ?: return@launch
             val (url, badge) = resolved
             val metadata = MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
-                .setArtworkUri(track.imageUrl?.let(Uri::parse)).setSubtitle(track.source.name).setIsPlayable(true)
+                .setArtworkUri(track.imageUrl?.let(Uri::parse)).setSubtitle(if (track.source == TrackSource.OFFLINE) "Offline" else "Vesper").setIsPlayable(true)
                 .setExtras(trackExtras(track)).build()
             exoPlayer.setMediaItem(
                 MediaItem.Builder().setMediaId(track.id).setMediaMetadata(metadata)
@@ -596,21 +598,21 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true) {
+    fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true, mixArtists: Boolean = false) {
         if (tracks.isEmpty()) return
         val safeIdx = index.coerceIn(tracks.indices)
-        // Search is intentionally cross-provider. The queue starts at the chosen source,
-        // then removes duplicate editions of the same song so Jio/Audius/YMusic matches
-        // do not make it sound like one track is repeating.
         val rotated = tracks.drop(safeIdx) + tracks.take(safeIdx)
-        val queue = mutableListOf<VesperTrack>()
-        for (candidate in rotated) {
-            val title = candidate.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-            val duplicate = queue.any { existing ->
-                val oldTitle = existing.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-                title.isNotBlank() && title == oldTitle && (candidate.durationSec == null || existing.durationSec == null || kotlin.math.abs(candidate.durationSec - existing.durationSec) <= 20)
+        val queue = if (mixArtists) buildDiscoveryQueue(rotated.first(), rotated) else {
+            val unique = mutableListOf<VesperTrack>()
+            for (candidate in rotated) {
+                val title = candidate.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+                val duplicate = unique.any { existing ->
+                    val oldTitle = existing.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+                    title.isNotBlank() && title == oldTitle && (candidate.durationSec == null || existing.durationSec == null || kotlin.math.abs(candidate.durationSec - existing.durationSec) <= 20)
+                }
+                if (!duplicate) unique += candidate
             }
-            if (!duplicate) queue += candidate
+            unique
         }
         if (queue.isEmpty()) return
         val track = queue.first()
@@ -625,7 +627,69 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         persistQueue(0L)
     }
 
+    private fun buildDiscoveryQueue(seed: VesperTrack, selected: List<VesperTrack>): List<VesperTrack> {
+        fun titleKey(track: VesperTrack): String = track.title
+            .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+            .lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+        fun artistKey(track: VesperTrack): String = track.artist
+            .split(Regex(",|&|\\bfeat\\.?|\\bft\\.?", RegexOption.IGNORE_CASE))
+            .firstOrNull().orEmpty().trim().lowercase()
+
+        val seedTitle = titleKey(seed)
+        val seedArtist = artistKey(seed)
+        val feed = _ui.value.homeFeed
+        val state = _ui.value.persisted
+        val pool = (selected + feed.latest + feed.trending + feed.global + feed.chill +
+            feed.playlists.flatMap { it.tracks } + state.likes + state.recent + state.playCounts.values.map { it.second })
+            .filter { it.mediaKind == MediaKind.AUDIO && it.source != TrackSource.AUDIUS }
+            .filterNot { Regex("\\b(instrumental|karaoke|backing track|no vocals?|only[\\s-]*vocals?|vocals?[\\s-]*only|a cappella|acapella)\\b", RegexOption.IGNORE_CASE).containsMatchIn("${it.title} ${it.album}") }
+            .distinctBy { it.id }
+            .filter { it.id != seed.id && titleKey(it).isNotBlank() && titleKey(it) != seedTitle && artistKey(it).isNotBlank() && artistKey(it) != seedArtist }
+            .groupBy(::artistKey)
+            .values
+            .map { it.shuffled().toMutableList() }
+            .shuffled()
+            .toMutableList()
+
+        val picks = mutableListOf<VesperTrack>()
+        while (pool.isNotEmpty() && picks.size < 24) {
+            val bucket = pool.removeAt(0)
+            if (bucket.isNotEmpty()) picks += bucket.removeAt(0)
+            if (bucket.isNotEmpty()) pool += bucket
+        }
+        if (picks.isEmpty()) return listOf(seed)
+
+        return buildList {
+            add(seed)
+            picks.forEachIndexed { index, track ->
+                add(track)
+                if ((index + 1) % 3 == 0 && index != picks.lastIndex) add(seed)
+            }
+        }
+    }
+
+    private fun refillDiscoveryQueueIfNeeded() {
+        val snapshot = _ui.value
+        if (snapshot.currentTrack == null || snapshot.queue.size - snapshot.queueIndex > 4 || queueRefillJob?.isActive == true) return
+        queueRefillJob = viewModelScope.launch {
+            val seed = _ui.value.currentTrack ?: return@launch
+            val add = buildDiscoveryQueue(seed, emptyList()).drop(1)
+            if (add.isEmpty()) return@launch
+            _ui.update { state ->
+                if (state.queue.size - state.queueIndex > 4) state
+                else state.copy(queue = state.queue + add)
+            }
+            persistQueue()
+        }
+    }
+
     private fun startTrack(track: VesperTrack, direction: Int) {
+        if (track.source == TrackSource.AUDIUS) {
+            showToast("This saved stream is no longer available. Search for the track again.")
+            return
+        }
         if (track.mediaKind != MediaKind.AUDIO) {
             showToast("Video sources are not enabled in this music app")
             return
@@ -649,7 +713,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val resolved = if (track.source == TrackSource.YOUTUBE) {
-                "" to "YMusic Audio"
+                "" to "STREAM"
             } else {
                 repo.resolveStreamUrl(track, st.persisted.quality)
             }
@@ -657,9 +721,9 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(isBuffering = false, isPlaying = false) }
                 showToast(
                     if (track.source == TrackSource.YOUTUBE) {
-                        "Couldn't prepare this YMusic audio item. Try another YMusic result."
+                        "Couldn't prepare this audio stream. Try another result."
                     } else {
-                        "Couldn't stream \"${track.title}\" from ${track.source.name}."
+                        "Couldn't stream \"${track.title}\"."
                     },
                 )
                 return@launch
@@ -674,7 +738,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                             .setArtist(track.artist)
                             .setAlbumTitle(track.album)
                             .setArtworkUri(track.imageUrl?.let(Uri::parse))
-                            .setSubtitle(if (track.source == TrackSource.YOUTUBE) "YMusic Audio" else track.source.name)
+                            .setSubtitle(if (track.source == TrackSource.OFFLINE) "Offline" else "Vesper")
                             .setIsPlayable(true)
                             .setExtras(trackExtras(track))
                             .build(),
@@ -837,7 +901,18 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
             exoPlayer.seekTo(0L)
             exoPlayer.play()
         } else {
-            nextTrack()
+            val before = _ui.value
+            if (before.queueIndex < before.queue.lastIndex) {
+                nextTrack()
+            } else {
+                val seed = before.currentTrack ?: return
+                val nextQueue = buildDiscoveryQueue(seed, emptyList())
+                if (nextQueue.size > 1) {
+                    _ui.update { it.copy(queue = nextQueue, queueIndex = 0) }
+                    startTrack(nextQueue.first(), direction = 1)
+                    persistQueue(0L)
+                }
+            }
         }
     }
 

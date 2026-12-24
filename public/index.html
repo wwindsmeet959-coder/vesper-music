@@ -28,7 +28,7 @@
   <main>
     <header class="topbar" id="topbar">
       <button class="avatar" id="avatarBtn" title="Profile">V</button>
-      <div class="wordmark">VESPER<small>JIOSAAVN · AUDIUS · YOUR VAULT</small></div>
+      <div class="wordmark">VESPER<small>MUSIC · YOUR VAULT</small></div>
       <button class="livepill glass" id="livePill" title="Live backend status"><i></i><span id="liveTxt">CONNECTING</span></button>
       <button class="iconbtn glass" id="topSearchBtn" title="Search">⌕</button>
     </header>
@@ -38,13 +38,12 @@
     <section class="view on" id="view-home">
       <div class="eyebrow" id="greetEyebrow">Good evening</div>
       <h2 class="big">Your music,<br><em>set in glass.</em></h2>
-      <p class="sub">JioSaavn, Audius and YMusic in one place — synced lyrics, an offline vault, and a player shaped around you.</p>
+      <p class="sub">Your music in one place — synced lyrics, an offline vault, and a player shaped around you.</p>
       <div id="heroSlot"></div>
       <div class="chips" id="homeChips"></div>
       <div class="sec"><div class="sec-h"><h3>Four rooms</h3><div class="rule"></div><span class="eyebrow" style="letter-spacing:.2em">Moods</span></div><div class="mixes" id="mixes"></div></div>
       <div class="sec" id="secRecent" style="display:none"><div class="sec-h"><h3>Recently listened</h3><div class="rule"></div><button id="clearRecent">Clear</button></div><div class="hscroll" id="recentRow"></div></div>
       <div class="sec"><div class="sec-h"><h3>Latest releases</h3><div class="rule"></div><button id="refreshHome">Refresh</button></div><div id="latestList"></div></div>
-      <div class="sec" id="secAudius" style="display:none"><div class="sec-h"><h3>Audius picks</h3><div class="rule"></div><span class="eyebrow" style="letter-spacing:.2em">Independent</span></div><div class="hscroll" id="audiusRow"></div></div>
       <div class="sec"><div class="sec-h"><h3>Airing now</h3><div class="rule"></div><span class="eyebrow" style="letter-spacing:.2em">Chart</span></div><div id="trendList"></div></div>
       <div class="sec" id="secFreq" style="display:none"><div class="sec-h"><h3>Frequently listened</h3><div class="rule"></div></div><div id="freqList"></div></div>
       <div class="sec"><div class="sec-h"><h3>Curated shelves</h3><div class="rule"></div></div><div class="hscroll" id="shelfRow"></div></div>
@@ -53,7 +52,7 @@
 
     <!-- SEARCH -->
     <section class="view" id="view-search">
-      <div class="eyebrow">JioSaavn · Audius · YMusic — all at once</div>
+      <div class="eyebrow">Search your music</div>
       <h2 class="big">Find a <em>song</em></h2>
       <div class="searchfield glass"><span style="color:var(--faint)">⌕</span><input id="searchInput" placeholder="Songs, artists, moods…" autocomplete="off" enterkeyhint="search"><button class="go" id="searchGo">Search</button></div>
       <div id="recentSearches"></div>
@@ -94,7 +93,7 @@
       <div class="sec"><div class="sec-h"><h3>Most listened</h3><div class="rule"></div></div><div id="topTracks"></div></div>
       <div class="sec"><div class="sec-h"><h3>Preferences</h3><div class="rule"></div></div>
         <div class="setrow"><div class="meta"><b>Listener name</b><p>Shown on your profile poster.</p></div><button class="mini gold" id="editNameBtn">Edit</button></div>
-        <div class="setrow"><div class="meta"><b>Streaming quality</b><p>Quality for JioSaavn streams (Audius and YMusic keep their own bitrate). Actual bitrate is shown in the player.</p></div></div>
+        <div class="setrow"><div class="meta"><b>Streaming quality</b><p>Choose your preferred stream quality. The player shows the quality when the source provides it.</p></div></div>
         <div class="pills" id="qualityPills" style="padding:4px 2px 14px">
           <button data-q="auto">Auto</button><button data-q="320">320 kbps</button><button data-q="160">160 kbps</button><button data-q="96">96 kbps</button>
         </div>
@@ -109,7 +108,7 @@
         <div class="setrow" style="border-bottom:0"><div class="meta"><b>Clear listening history</b><p>Removes recents, counts and the 7-day pulse.</p></div><button class="mini" id="clearHistoryBtn" style="color:#ff8f8f;border-color:rgba(255,143,143,.4)">Clear</button></div>
       </div>
       <div class="sec"><div class="sec-h"><h3>About Vesper</h3><div class="rule"></div></div>
-        <p class="sub">Vesper is a Classical Glass music player. Streams come from JioSaavn, Audius and YMusic Audio through the Vesper server; synced lyrics come from LRCLIB. Liked songs, playlists, streaks and the offline vault live only on this device. Lyrics styles — Verse, Wave, Halo, Constellation and Minimal — are inspired by Aether's <i>Verse</i> and LastWave's <i>Wave/Halo</i> word-sync, reworked for Vesper.</p>
+        <p class="sub">Vesper is a Classical Glass music player with synced lyrics and a private offline vault. Liked songs, playlists, streaks and listening history stay on this device. Lyrics styles — Verse, Wave, Halo, Constellation and Minimal — are inspired by Aether's <i>Verse</i> and LastWave's <i>Wave/Halo</i> word-sync, reworked for Vesper.</p>
       </div>
       <div style="height:20px"></div>
     </section>
@@ -137,7 +136,7 @@
     <div id="plBackdrop"></div>
     <div class="pl-head">
       <button class="iconbtn glass" id="plClose" title="Close player">⌄</button>
-      <div class="mid"><b>NOW PLAYING</b><span id="plSource">JioSaavn</span></div>
+      <div class="mid"><b>NOW PLAYING</b><span id="plSource">Vesper</span></div>
       <button class="like" id="plLike" title="Like">♡</button>
       <button class="iconbtn glass" id="plShare" title="Share track">⇪</button>
       <button class="iconbtn glass" id="plAdd" title="Add to playlist">＋</button>
@@ -145,7 +144,7 @@
     <div class="pl-body">
       <!-- vertical stage -->
       <div class="stage stage-v" id="stageV">
-        <div id="artCard"><div class="initbig" id="artInit">V</div><img id="artImg" alt="" referrerpolicy="no-referrer"><div class="sheen"></div><div id="heartBurst">♥</div><div class="srcbadge" id="artBadge">JIOSAAVN</div></div>
+        <div id="artCard"><div class="initbig" id="artInit">V</div><img id="artImg" alt="" referrerpolicy="no-referrer"><div class="sheen"></div><div id="heartBurst">♥</div><div class="srcbadge" id="artBadge">STREAM</div></div>
         <h2 id="plTitle">—</h2>
         <div class="artist" id="plArtist">—</div>
         <button id="lyricPill" class="glass"></button>

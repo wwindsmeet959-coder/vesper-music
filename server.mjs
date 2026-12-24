@@ -1,4 +1,4 @@
-// Vesper Music Server — zero-dependency JioSaavn + LRCLIB proxy & static host.
+// Vesper Music Server — audio catalogue proxy, lyrics and static host.
 // Run: node server.mjs (default port 8787, or PORT=xxxx node server.mjs)
 
 import http from "node:http";
@@ -32,7 +32,7 @@ let yMusicBuffer = "";
 function startYMusicWorker() {
   if (yMusicProcess && yMusicProcess.exitCode === null) return yMusicProcess;
   const packaged = typeof process.resourcesPath === "string";
-  if (!packaged) throw new Error("The native YMusic player is available in the packaged desktop app.");
+  if (!packaged) throw new Error("The packaged audio player is unavailable.");
   const workerRoot = join(process.resourcesPath, "ymusic-worker");
   const java = join(workerRoot, "runtime", "bin", process.platform === "win32" ? "java.exe" : "java");
   const appDir = join(workerRoot, "app");
@@ -80,7 +80,7 @@ async function readRequestJson(req) {
 }
 function sendYMusicCommand(command) {
   const child = startYMusicWorker();
-  if (!child.stdin.writable) throw new Error("YMusic player is not ready");
+  if (!child.stdin.writable) throw new Error("The audio player is not ready");
   child.stdin.write(`${JSON.stringify(command)}\n`);
 }
 
@@ -159,71 +159,6 @@ function toTrack(song) {
     _encryptedUrl: mi.encrypted_media_url || song.encrypted_media_url || "",
     _directUrl: mi.media_url || song.media_url || "",
   };
-}
-
-// ---------------------------------------------------------------- Audius Public API
-const AUDIUS_APP = "vesper_music";
-let audiusHostCache = { at: 0, host: "https://discoveryprovider.audius.co" };
-const audiusHeaders = { Accept: "application/json", "User-Agent": "VesperMusic/1.0" };
-
-async function getAudiusHost() {
-  if (audiusHostCache.host && Date.now() - audiusHostCache.at < 30 * 60_000) return audiusHostCache.host;
-  try {
-    const res = await fetch("https://api.audius.co", { headers: audiusHeaders, signal: AbortSignal.timeout(5_000) });
-    if (res.ok) {
-      const json = await res.json();
-      const first = Array.isArray(json.data) ? json.data.find((u) => typeof u === "string" && u.startsWith("https://")) : null;
-      if (first) audiusHostCache = { at: Date.now(), host: first.replace(/\/+$/, "") };
-    }
-  } catch {
-    // Keep fallback discovery host
-  }
-  return audiusHostCache.host;
-}
-
-function toAudiusTrack(item, host) {
-  if (!item || !item.id) return null;
-  const art = item.artwork || {};
-  const image = art["480x480"] || art["1000x1000"] || art["150x150"] || null;
-  return {
-    id: `audius:${item.id}`,
-    title: String(item.title || "Untitled").trim(),
-    artist: String(item.user?.name || item.user?.handle || "Audius Artist").trim(),
-    album: String(item.genre || "Audius").trim(),
-    durationSec: Number(item.duration || 0) || null,
-    image,
-    language: null,
-    year: item.release_date ? String(item.release_date).slice(0, 4) : null,
-    supports320: false,
-    pageUrl: item.permalink ? `https://audius.co${item.permalink}` : null,
-    source: "audius",
-    mediaKind: "audio",
-    streamUrl: `${host}/v1/tracks/${enc(item.id)}/stream?app_name=${AUDIUS_APP}`,
-  };
-}
-
-async function searchAudius(query, limit = 16) {
-  const host = await getAudiusHost();
-  const url = `${host}/v1/tracks/search?query=${enc(query)}&app_name=${AUDIUS_APP}&limit=${limit}`;
-  const json = await requestJson(url, 8 * 60_000, audiusHeaders);
-  const rows = Array.isArray(json.data) ? json.data : [];
-  return rows.map((r) => toAudiusTrack(r, host)).filter(Boolean);
-}
-
-async function getAudiusTrending(limit = 12) {
-  const host = await getAudiusHost();
-  const url = `${host}/v1/tracks/trending?app_name=${AUDIUS_APP}&time=week&limit=${limit}`;
-  const json = await requestJson(url, 15 * 60_000, audiusHeaders);
-  const rows = Array.isArray(json.data) ? json.data : [];
-  return rows.map((r) => toAudiusTrack(r, host)).filter(Boolean);
-}
-
-async function getAudiusTrackById(rawId) {
-  const host = await getAudiusHost();
-  const url = `${host}/v1/tracks/${enc(rawId)}?app_name=${AUDIUS_APP}`;
-  const json = await requestJson(url, 10 * 60_000, audiusHeaders);
-  if (!json?.data) return null;
-  return toAudiusTrack(json.data, host);
 }
 
 // ---------------------------------------------------------------- YouTube search metadata
@@ -314,8 +249,8 @@ function toYouTubeTrack(vr) {
   return {
     id: `yt:${videoId}`,
     title,
-    artist: ytRunsText(vr.ownerText).trim() || "YouTube",
-    album: "YouTube",
+    artist: ytRunsText(vr.ownerText).trim() || "Unknown artist",
+    album: "Single",
     durationSec,
     image: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
     language: null,
@@ -365,7 +300,7 @@ function mergeTracksDynamic(lists, maxTotal = 32) {
   const push = (t) => {
     if (!t || !t.id) return false;
     // YouTube rows carry the channel as "artist", so title+artist dedupe misses the same song
-    // already found on JioSaavn/Audius. Dedupe those by core title + close duration instead.
+    // already found on the primary catalogue. Dedupe by core title + close duration instead.
     if (t.source === "youtube") {
       const dup = out.some((e) => {
         const sameTitle = coreTitle(e.title) && coreTitle(e.title) === coreTitle(t.title);
@@ -382,7 +317,7 @@ function mergeTracksDynamic(lists, maxTotal = 32) {
     return true;
   };
   // Lists are priority order: earlier sources win duplicates, later ones fill the gaps
-  // (e.g. a song missing from JioSaavn still shows from Audius or YouTube).
+  // (e.g. a song missing from one catalogue still appears from the other).
   for (const list of lists) {
     for (const t of list || []) {
       if (out.length >= maxTotal) return out;
@@ -421,8 +356,7 @@ function publicTrack(song) {
 // implementation cannot leak video renderers into search or the current playback route.
 const MUSIC_SOURCE_PROVIDERS = Object.freeze([
   { id: "jiosaavn", mediaKind: "audio", search: (query, limit) => searchSongs(query, limit).then((rows) => rows.map(publicTrack)) },
-  { id: "audius", mediaKind: "audio", search: searchAudius },
-  { id: "youtube", displayName: "YMusic Audio", mediaKind: "audio", search: searchYouTube },
+  { id: "youtube", displayName: "Audio", mediaKind: "audio", search: searchYouTube },
 ]);
 const FUTURE_VIDEO_SOURCE_SLOT = Object.freeze({ enabled: false, mediaKind: "video", providers: Object.freeze([]) });
 
@@ -634,28 +568,20 @@ async function getHomeFeed() {
       return [];
     }
   };
-  const safeAudius = async (fn) => {
-    try {
-      return await fn();
-    } catch {
-      return [];
-    }
-  };
-  const [latest, trending, globalHits, chill, punjabi, arijit, audiusTrend] = await Promise.all([
+  const [latest, trending, globalHits, chill, punjabi, arijit, freshFinds] = await Promise.all([
     safeSearch("latest hindi songs 2025 2026", 14),
     safeSearch("top trending songs india", 14),
     safeSearch("english pop hits", 12),
     safeSearch("late night lofi chill vibes", 12),
     safeSearch("ap dhillon karan aujla diljit", 12),
     safeSearch("arijit singh best songs", 12),
-    safeAudius(() => getAudiusTrending(12)),
+    safeSearch("new international music 2026", 12),
   ]);
   const data = {
     latest: dedupeTracks(latest).slice(0, 12),
-    trending: mergeTracksDynamic([dedupeTracks(trending), audiusTrend.slice(0, 4)], 14),
-    global: mergeTracksDynamic([dedupeTracks(globalHits), audiusTrend.slice(0, 8)], 14),
+    trending: mergeTracksDynamic([dedupeTracks(trending), dedupeTracks(freshFinds).slice(0, 4)], 14),
+    global: mergeTracksDynamic([dedupeTracks(globalHits), dedupeTracks(freshFinds).slice(0, 8)], 14),
     chill: dedupeTracks(chill).slice(0, 10),
-    audiusTrending: audiusTrend.slice(0, 12),
     playlists: [
       {
         id: "pl-midnight-glass",
@@ -664,14 +590,6 @@ async function getHomeFeed() {
         mood: "Chill",
         gradient: "linear-gradient(135deg, #2b1d5e 0%, #5b2c82 50%, #162447 100%)",
         tracks: dedupeTracks(chill).slice(0, 10),
-      },
-      {
-        id: "pl-audius-wave",
-        title: "Audius Underground",
-        subtitle: "Fresh indie, phonk & global drops",
-        mood: "Audius",
-        gradient: "linear-gradient(135deg, #4c1d95 0%, #7e22ce 50%, #0f172a 100%)",
-        tracks: audiusTrend.slice(0, 12),
       },
       {
         id: "pl-arijit-gold",
@@ -695,10 +613,10 @@ async function getHomeFeed() {
         subtitle: "Pop, R&B & worldwide charts",
         mood: "Global",
         gradient: "linear-gradient(135deg, #1d3557 0%, #457b9d 50%, #2b2d42 100%)",
-        tracks: mergeTracksDynamic([dedupeTracks(globalHits), audiusTrend], 12),
+        tracks: mergeTracksDynamic([dedupeTracks(globalHits), dedupeTracks(freshFinds)], 12),
       },
     ],
-    sources: { jiosaavn: true, audius: audiusTrend.length > 0, youtube: true },
+    sources: { audio: true },
     updatedAt: new Date().toISOString(),
   };
   homeCache = { at: Date.now(), data };
@@ -768,7 +686,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       app: "vesper",
       ymusicPlayback: { implementation: "native-youtube-audio", packagedDesktop: typeof process.resourcesPath === "string" },
-      musicSources: MUSIC_SOURCE_PROVIDERS.map(({ id, displayName, mediaKind }) => ({ id, displayName: displayName || id, mediaKind })),
+      musicSources: MUSIC_SOURCE_PROVIDERS.map(({ displayName, mediaKind }) => ({ displayName: displayName || "Audio", mediaKind })),
       videoSourceSlot: { enabled: FUTURE_VIDEO_SOURCE_SLOT.enabled, mediaKind: FUTURE_VIDEO_SOURCE_SLOT.mediaKind },
     });
     if (url.pathname === "/api/ymusic/status") return sendJson(res, 200, yMusicState);
@@ -778,7 +696,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: "unsupported YMusic command" });
       }
       if (command.command === "load" && !String(command.id || "").startsWith("yt:")) {
-        return sendJson(res, 400, { error: "YMusic needs a YMusic audio result" });
+        return sendJson(res, 400, { error: "This result cannot be played by the audio engine." });
       }
       sendYMusicCommand(command);
       return sendJson(res, 202, { accepted: true });
@@ -795,29 +713,21 @@ const server = http.createServer(async (req, res) => {
       const lists = providerResults.map((result) => result.status === "fulfilled"
         ? result.value.filter((track) => track.mediaKind === "audio")
         : []);
-      // Interleave sources so a full JioSaavn response cannot hide Audius or YMusic Audio.
+      // Interleave the two audio catalogues so one result set cannot hide the other.
       const merged = mergeSearchTracks(lists, Math.max(n, 28));
       return sendJson(res, 200, {
         results: merged,
-        sources: Object.fromEntries(MUSIC_SOURCE_PROVIDERS.map((provider) => [provider.id, merged.filter((t) => t.source === provider.id).length])),
+        sources: { audio: merged.length },
       });
-    }
-    if (url.pathname === "/api/audius/trending") {
-      const limit = Number(url.searchParams.get("n") || 16);
-      const results = await getAudiusTrending(limit);
-      return sendJson(res, 200, { results });
     }
     if (url.pathname === "/api/song") {
       const id = url.searchParams.get("id") || "";
       if (!id) return sendJson(res, 400, { error: "id is required" });
       if (id.startsWith("audius:")) {
-        const rawId = id.slice("audius:".length);
-        const track = await getAudiusTrackById(rawId);
-        if (!track || !track.streamUrl) return sendJson(res, 404, { error: "audius track not found" });
-        return sendJson(res, 200, { track, url: track.streamUrl, bitrateKbps: null, source: "audius" });
+        return sendJson(res, 404, { error: "This saved audio is no longer available. Search for it again." });
       }
       if (id.startsWith("yt:")) {
-        return sendJson(res, 409, { error: "YMusic tracks require the packaged native YMusic playback engine." });
+        return sendJson(res, 409, { error: "This audio needs the packaged playback engine." });
       }
       const song = await getSongDetails(id);
       if (!song) return sendJson(res, 404, { error: "song not found" });

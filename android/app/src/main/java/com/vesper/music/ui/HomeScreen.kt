@@ -92,7 +92,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "JioSaavn, Audius and YMusic in one place — synced lyrics, an offline vault, and a player shaped around you.",
+                    text = "Your music in one place — synced lyrics, an offline vault, and a player shaped around you.",
                     color = VesperColors.TextDim,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
@@ -168,7 +168,7 @@ fun HomeScreen(
                 HomeChip("🔥", "${ui.persisted.streakCount} day streak")
                 HomeChip("♪", "${todaySec / 60L} min today")
                 HomeChip("Quality", quality)
-                HomeChip("Sources", "JioSaavn · Audius · YMusic")
+                HomeChip("Music", "Online · Offline · Personal")
             }
         }
 
@@ -314,7 +314,7 @@ fun HomeScreen(
             }
         }
 
-        // Global & Late Night (blended JioSaavn + Audius)
+        // Global & Late Night discovery shelves.
         if (ui.homeFeed.global.isNotEmpty() || ui.homeFeed.chill.isNotEmpty()) {
             item {
                 val mix = (ui.homeFeed.global + ui.homeFeed.chill).distinctBy { it.id }

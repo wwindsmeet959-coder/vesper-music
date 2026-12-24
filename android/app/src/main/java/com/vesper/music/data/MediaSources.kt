@@ -37,7 +37,7 @@ private fun JioSaavnTrack.asVesperTrack() = VesperTrack(
 
 class JioSaavnMusicProvider(private val client: JioSaavnClient) : MusicSourceProvider {
     override val source = TrackSource.JIOSAAVN
-    override val displayName = "JioSaavn"
+    override val displayName = "Audio"
 
     override suspend fun search(query: String, limit: Int): List<VesperTrack> =
         client.searchSongs(query, limit).map { it.asVesperTrack() }
@@ -54,20 +54,10 @@ class JioSaavnMusicProvider(private val client: JioSaavnClient) : MusicSourcePro
     }
 }
 
-class AudiusMusicProvider(private val client: AudiusClient) : MusicSourceProvider {
-    override val source = TrackSource.AUDIUS
-    override val displayName = "Audius"
-
-    override suspend fun search(query: String, limit: Int): List<VesperTrack> = client.searchTracks(query, limit)
-
-    override suspend fun resolve(track: VesperTrack, quality: String): Pair<String, String> =
-        (track.streamUrl ?: client.getStreamUrl(track.id)) to "Unavailable"
-}
-
 /** YMusic source is audio-only. SABR-only playback requires the YMusic engine, not another provider. */
 class YMusicAudioProvider(private val client: YouTubeClient) : MusicSourceProvider {
     override val source = TrackSource.YOUTUBE
-    override val displayName = "YMusic Audio"
+    override val displayName = "Audio"
 
     override suspend fun search(query: String, limit: Int): List<VesperTrack> =
         client.searchTracks(query, limit).filter { it.mediaKind == MediaKind.AUDIO }

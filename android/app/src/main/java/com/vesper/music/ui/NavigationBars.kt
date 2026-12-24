@@ -104,7 +104,7 @@ fun FloatingGlassTopBar(
                     letterSpacing = 4.sp,
                 )
                 Text(
-                    text = "JIOSAAVN · AUDIUS · YOUR VAULT",
+                    text = "MUSIC · YOUR VAULT",
                     color = VesperColors.TextFaint,
                     fontSize = 7.5.sp,
                     fontWeight = FontWeight.Bold,
