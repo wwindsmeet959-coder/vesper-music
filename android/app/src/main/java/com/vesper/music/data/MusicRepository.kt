@@ -18,7 +18,7 @@ class MusicRepository(
         .trim()
 
     private fun coreTitle(s: String): String =
-        norm(s.replace(Regex("\\([^)]*\\)|\[[^\]]*\]"), " ").split(" - ").firstOrNull().orEmpty())
+        norm(s.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ").split(" - ").firstOrNull().orEmpty())
 
     // Lists are priority order: earlier sources win duplicates, later ones fill the gaps
     // (a song missing from one platform still shows from another).
@@ -30,10 +30,13 @@ class MusicRepository(
             // YouTube rows carry the channel as "artist", so title+artist dedupe misses the
             // same song already found on JioSaavn/Audius. Dedupe those by core title + duration.
             if (t.source == TrackSource.YOUTUBE) {
+                val tCore = coreTitle(t.title)
+                val tDur = t.durationSec
                 val dup = out.any { e ->
-                    coreTitle(e.title).isNotEmpty() && coreTitle(e.title) == coreTitle(t.title) &&
-                        (e.durationSec == null || t.durationSec == null ||
-                            kotlin.math.abs(e.durationSec - t.durationSec) <= 20)
+                    val eCore = coreTitle(e.title)
+                    val eDur = e.durationSec
+                    eCore.isNotEmpty() && eCore == tCore &&
+                        (eDur == null || tDur == null || kotlin.math.abs(eDur - tDur) <= 20)
                 }
                 if (dup) return
             }
@@ -158,7 +161,7 @@ class MusicRepository(
             }
             TrackSource.YOUTUBE -> {
                 val (url, kbps) = youtube.resolveStreamUrl(track.id) ?: return null
-                url to (kbps?.let { "$it kbps" } ?: "YouTube")
+                url to (kbps?.let { "$it kbps" } ?: "Unavailable")
             }
             TrackSource.JIOSAAVN -> {
                 val q = when (qualityPref) {

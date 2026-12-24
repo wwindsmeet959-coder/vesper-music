@@ -152,9 +152,11 @@ fun SearchScreen(
             item {
                 val srcInfo = buildString {
                     append("${ui.searchResults.size} results")
-                    if (ui.searchJioCount > 0 && ui.searchAudiusCount > 0) append(" · JioSaavn + Audius")
-                    else if (ui.searchAudiusCount > 0) append(" · Audius")
-                    else if (ui.searchJioCount > 0) append(" · JioSaavn")
+                    val parts = mutableListOf<String>()
+                    if (ui.searchJioCount > 0) parts.add("JioSaavn")
+                    if (ui.searchAudiusCount > 0) parts.add("Audius")
+                    if (ui.searchYoutubeCount > 0) parts.add("YouTube")
+                    if (parts.isNotEmpty()) append(" · ${parts.joinToString(" + ")}")
                 }
                 Text(srcInfo, color = VesperColors.TextDim, fontSize = 12.5.sp)
             }

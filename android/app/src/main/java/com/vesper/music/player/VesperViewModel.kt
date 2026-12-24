@@ -72,6 +72,7 @@ data class VesperUiState(
     val searchResults: List<VesperTrack> = emptyList(),
     val searchJioCount: Int = 0,
     val searchAudiusCount: Int = 0,
+    val searchYoutubeCount: Int = 0,
     val persisted: VesperPersistedState = VesperPersistedState(),
     val queue: List<VesperTrack> = emptyList(),
     val queueIndex: Int = -1,
@@ -143,6 +144,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var statAccumulator = 0L
     private var lastQueueSaveMs = 0L
     private var fallbackInProgress = false
+    private val fallbackChainFromIds = HashSet<String>()
     private var lastWidgetTrackId: String? = null
 
     init {
@@ -169,13 +171,14 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
             override fun onPlayerError(error: PlaybackException) {
                 val failed = _ui.value.currentTrack ?: return
-                if (failed.source != TrackSource.JIOSAAVN || fallbackInProgress) {
+                if (failed.source == TrackSource.OFFLINE || fallbackInProgress || failed.id in fallbackChainFromIds) {
                     showToast("Couldn't play this track. Try another song or source.")
                     return
                 }
                 fallbackInProgress = true
+                fallbackChainFromIds.add(failed.id)
                 viewModelScope.launch {
-                    val alternative = repo.findAudiusFallback(failed)
+                    val alternative = repo.findFallback(failed)
                     fallbackInProgress = false
                     if (alternative == null || _ui.value.currentTrack?.id != failed.id) {
                         showToast("Couldn't play this track. Try another song.")
@@ -185,7 +188,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                     val index = _ui.value.queueIndex
                     if (index in queue.indices) queue[index] = alternative
                     _ui.update { it.copy(queue = queue, currentTrack = alternative) }
-                    showToast("Trying the Audius version")
+                    showToast("Trying the ${alternative.source.name.lowercase().replaceFirstChar { it.titlecase() }} version")
                     startTrack(alternative, direction = 0)
                 }
             }
@@ -534,7 +537,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(searchQuery = query) }
         searchJob?.cancel()
         if (query.isBlank()) {
-            _ui.update { it.copy(searchResults = emptyList(), searchLoading = false, searchJioCount = 0, searchAudiusCount = 0) }
+            _ui.update { it.copy(searchResults = emptyList(), searchLoading = false, searchJioCount = 0, searchAudiusCount = 0, searchYoutubeCount = 0) }
             return
         }
         searchJob = viewModelScope.launch {
@@ -550,6 +553,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                     searchResults = res.results,
                     searchJioCount = res.jioCount,
                     searchAudiusCount = res.audiusCount,
+                    searchYoutubeCount = res.youtubeCount,
                     searchLoading = false,
                 )
             }
@@ -558,6 +562,7 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true) {
         if (tracks.isEmpty()) return
+        fallbackChainFromIds.clear()
         val safeIdx = index.coerceIn(tracks.indices)
         val track = tracks[safeIdx]
         _ui.update {
@@ -592,11 +597,27 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val resolved = repo.resolveStreamUrl(track, st.persisted.quality)
             if (resolved == null) {
+                // Dynamic fallback: this platform can't stream the song (e.g. a YouTube row
+                // whose resolver has no direct URL) — play the same song from another source.
+                val alternative = if (fallbackInProgress || track.id in fallbackChainFromIds) null else repo.findFallback(track)
+                if (alternative != null && alternative.source != track.source &&
+                    _ui.value.currentTrack?.id == track.id
+                ) {
+                    fallbackChainFromIds.add(track.id)
+                    val queue = _ui.value.queue.toMutableList()
+                    val index = _ui.value.queueIndex
+                    if (index in queue.indices) queue[index] = alternative
+                    _ui.update { it.copy(queue = queue, currentTrack = alternative) }
+                    showToast("Playing the same song from another source")
+                    startTrack(alternative, direction = 0)
+                    return@launch
+                }
                 _ui.update { it.copy(isBuffering = false, isPlaying = false) }
                 showToast("Couldn't stream \"${track.title}\"")
                 return@launch
             }
             val (url, badge) = resolved
+            fallbackChainFromIds.clear()
             exoPlayer.setMediaItem(
                 MediaItem.Builder()
                     .setMediaId(track.id)
