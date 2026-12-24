@@ -16,8 +16,9 @@ import java.net.URLEncoder
  * cached, like YMusic's session bootstrap — hardcoded clientVersions go stale.
  *
  * Playback is strictly audio-only: [resolveStreamUrl] selects only audio MIME adaptive formats.
- * When a client returns SABR-only data without a direct audio URL, [MusicRepository] falls back
- * to the same song on another music source. The separate [VideoSourceProvider] slot stays empty.
+ * This direct resolver handles only responses with a direct audio URL. SABR-only results require
+ * the YMusic streaming engine; callers must report that source-specific failure and must not
+ * silently substitute audio from another provider. The separate [VideoSourceProvider] slot stays empty.
  */
 class YouTubeClient {
     companion object {

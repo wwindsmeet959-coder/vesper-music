@@ -64,7 +64,7 @@ class AudiusMusicProvider(private val client: AudiusClient) : MusicSourceProvide
         (track.streamUrl ?: client.getStreamUrl(track.id)) to "Unavailable"
 }
 
-/** YMusic V4's current slot is audio-only; the SABR engine can replace the direct resolver later. */
+/** YMusic source is audio-only. SABR-only playback requires the YMusic engine, not another provider. */
 class YMusicAudioProvider(private val client: YouTubeClient) : MusicSourceProvider {
     override val source = TrackSource.YOUTUBE
     override val displayName = "YMusic Audio"

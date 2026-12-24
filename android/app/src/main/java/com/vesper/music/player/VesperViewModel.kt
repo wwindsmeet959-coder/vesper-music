@@ -2,7 +2,6 @@ package com.vesper.music.player
 
 import android.app.Application
 import android.app.DownloadManager
-import android.icu.text.Transliterator
 import android.content.ComponentName
 import android.content.Intent
 import android.media.audiofx.Equalizer
@@ -145,8 +144,6 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
     private var toastJob: Job? = null
     private var statAccumulator = 0L
     private var lastQueueSaveMs = 0L
-    private var fallbackInProgress = false
-    private val fallbackChainFromIds = HashSet<String>()
     private var lastWidgetTrackId: String? = null
 
     init {
@@ -194,15 +191,12 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
             override fun onPlayerError(error: PlaybackException) {
                 val failed = _ui.value.currentTrack ?: return
-                if (failed.source == TrackSource.OFFLINE || fallbackInProgress || failed.id in fallbackChainFromIds) {
-                    showToast("Couldn't play this track. Try another song or source.")
+                if (failed.source == TrackSource.YOUTUBE) {
+                    showToast("YMusic couldn't play this audio. Try another YMusic result.")
                     return
                 }
-                fallbackInProgress = true
-                fallbackChainFromIds.add(failed.id)
                 viewModelScope.launch {
-                    val alternative = findQueuedFallback(failed) ?: repo.findFallback(failed)
-                    fallbackInProgress = false
+                    val alternative = if (failed.source == TrackSource.OFFLINE) null else repo.findFallback(failed)
                     if (alternative == null || _ui.value.currentTrack?.id != failed.id) {
                         showToast("Couldn't play this track. Try another song.")
                         return@launch
@@ -585,7 +579,6 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playQueue(tracks: List<VesperTrack>, index: Int, openPlayer: Boolean = true) {
         if (tracks.isEmpty()) return
-        fallbackChainFromIds.clear()
         val safeIdx = index.coerceIn(tracks.indices)
         val track = tracks[safeIdx]
         _ui.update {
@@ -624,28 +617,17 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val resolved = repo.resolveStreamUrl(track, st.persisted.quality)
             if (resolved == null) {
-                // Dynamic fallback: this platform can't stream the song (e.g. a YouTube row
-                // whose resolver has no direct URL) — play the same song from another source.
-                val alternative = if (fallbackInProgress || track.id in fallbackChainFromIds) null
-                    else findQueuedFallback(track) ?: repo.findFallback(track)
-                if (alternative != null && alternative.source != track.source &&
-                    _ui.value.currentTrack?.id == track.id
-                ) {
-                    fallbackChainFromIds.add(track.id)
-                    val queue = _ui.value.queue.toMutableList()
-                    val index = _ui.value.queueIndex
-                    if (index in queue.indices) queue[index] = alternative
-                    _ui.update { it.copy(queue = queue, currentTrack = alternative) }
-                    showToast("Playing the same song from another source")
-                    startTrack(alternative, direction = 0)
-                    return@launch
-                }
                 _ui.update { it.copy(isBuffering = false, isPlaying = false) }
-                showToast("Couldn't stream \"${track.title}\"")
+                showToast(
+                    if (track.source == TrackSource.YOUTUBE) {
+                        "YMusic couldn't resolve this audio stream. The YMusic playback engine is required for this result."
+                    } else {
+                        "Couldn't stream \"${track.title}\" from ${track.source.name}."
+                    },
+                )
                 return@launch
             }
             val (url, badge) = resolved
-            fallbackChainFromIds.clear()
             exoPlayer.setMediaItem(
                 MediaItem.Builder()
                     .setMediaId(track.id)
@@ -674,39 +656,6 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Match a failed source against other providers already returned for this search. */
-    private fun findQueuedFallback(failed: VesperTrack): VesperTrack? {
-        val state = _ui.value
-        val filler = setOf("the", "from", "official", "video", "song", "full", "audio", "lyrics", "hd", "pura", "gana")
-        fun words(value: String): Set<String> {
-            val latin = runCatching { transliterator.transliterate(value) }.getOrDefault(value)
-            return latin.lowercase()
-                .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length >= 2 && it !in filler }
-                .toSet()
-        }
-        val queryWords = words(state.searchQuery)
-        val failedWords = words(failed.title)
-        if (queryWords.isEmpty()) return null
-        val duration = failed.durationSec ?: return null
-        return state.queue.asSequence()
-            .filter { it.source != failed.source && it.mediaKind == MediaKind.AUDIO }
-            .mapNotNull { candidate ->
-                val candidateWords = words(candidate.title + " " + candidate.artist + " " + candidate.album)
-                val titleOverlap = failedWords.count { it in candidateWords }
-                val queryOverlap = queryWords.count { it in candidateWords }
-                val candidateDuration = candidate.durationSec ?: return@mapNotNull null
-                val durationDelta = kotlin.math.abs(candidateDuration - duration)
-                val titleMatch = titleOverlap >= minOf(2, failedWords.size.coerceAtLeast(1))
-                val queryMatch = queryOverlap >= minOf(2, queryWords.size)
-                if ((!titleMatch && !queryMatch) || durationDelta > 180) null
-                else Triple(candidate, titleOverlap * 1000 + queryOverlap * 150, durationDelta)
-            }
-            .maxByOrNull { (_, relevance, durationDelta) -> relevance - durationDelta }
-            ?.first
-    }
-
-    private val transliterator by lazy { Transliterator.getInstance("Any-Latin; Latin-ASCII") }
 
     private fun fetchLyrics(track: VesperTrack) {
         lyricsJob?.cancel()
