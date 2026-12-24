@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -41,6 +42,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -53,7 +56,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,29 +160,20 @@ fun PlayerOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     HeaderBtn("⌄", onClose)
-                    Row(
-                        modifier = Modifier
-                            .liquidGlass(cornerRadius = 99.dp, alphaBoost = 1.0f, elevation = 8.dp)
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (ui.isPlaying) VesperColors.Emerald else VesperColors.Emerald.copy(alpha = 0.45f)),
-                        )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = if (ui.isPlaying) "Now Playing" else "Paused",
+                            text = "NOW PLAYING",
                             color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
                         )
-                        Text("•", color = Color.White.copy(alpha = 0.35f), fontSize = 11.sp)
-                        Text(ui.currentBadge, color = VesperColors.Violet, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Vesper", color = VesperColors.TextDim, fontFamily = VesperFonts.Serif, fontSize = 11.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val track = ui.currentTrack
+                        val liked = track != null && ui.persisted.likes.any { it.id == track.id }
+                        HeaderBtn(if (liked) "♥" else "♡") { track?.let(onToggleLike) }
                         HeaderBtn("↗") {
                             val t = ui.currentTrack ?: return@HeaderBtn
                             val send = Intent(Intent.ACTION_SEND).apply {
@@ -561,7 +554,7 @@ private fun HorizontalPlayerStage(
 }
 
 // =========================================================
-// VERTICAL (PORTRAIT): GHOST CAROUSEL + SWIPE SWITCH + FROSTED DRAWER
+// VERTICAL (PORTRAIT): ARTWORK-LED WEB PLAYER + SWIPE SWITCH + GLASS PANELS
 // =========================================================
 @Composable
 private fun VerticalPlayerStage(
@@ -590,28 +583,28 @@ private fun VerticalPlayerStage(
     onCycleAbLoop: () -> Unit,
 ) {
     val track = ui.currentTrack
-    val liked = track != null && ui.persisted.likes.any { it.id == track.id }
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
 
     val animDragX by animateFloatAsState(dragX, spring(dampingRatio = 0.72f, stiffness = 320f), label = "cardDrag")
-    val cardScale by animateFloatAsState(if (ui.isPlaying) 1f else 0.92f, spring(dampingRatio = 0.68f, stiffness = 260f), label = "cardScale")
+    val cardScale by animateFloatAsState(if (ui.isPlaying) 1f else 0.98f, spring(dampingRatio = 0.72f, stiffness = 320f), label = "cardScale")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Artwork Carousel OR Highly Frosted Roughed Glass Drawer (Lyrics / Queue / EQ)
         BoxWithConstraints(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .heightIn(min = 280.dp, max = 360.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val artworkSize = minOf(maxWidth * 0.88f, maxHeight * 0.46f)
+            val artworkSize = minOf(maxWidth * 0.88f, maxHeight * 0.9f)
             if (ui.vtDrawer != VtDrawerMode.NONE) {
                 Column(
                     modifier = Modifier
@@ -649,34 +642,6 @@ private fun VerticalPlayerStage(
                     }
                 }
             } else {
-                // Ghost cards for carousel depth
-                Box(
-                    modifier = Modifier
-                        .size(artworkSize * 0.82f)
-                        .graphicsLayer {
-                            translationX = -70f
-                            rotationZ = -5f
-                            scaleX = 0.84f
-                            scaleY = 0.84f
-                        }
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(30.dp)),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(artworkSize * 0.82f)
-                        .graphicsLayer {
-                            translationX = 70f
-                            rotationZ = 5f
-                            scaleX = 0.84f
-                            scaleY = 0.84f
-                        }
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(30.dp)),
-                )
-
                 // Active swipeable artwork card
                 Box(
                     modifier = Modifier
@@ -710,14 +675,13 @@ private fun VerticalPlayerStage(
                 ) {
                     VesperArtwork(track?.imageUrl, track?.title ?: "Vesper", Modifier.fillMaxSize())
                     Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
+                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
-                        Text("SWIPE TRACK", color = Color.White.copy(alpha = 0.8f), fontSize = 9.5.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+                        Text("STREAM", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
                     }
                 }
             }
@@ -742,17 +706,27 @@ private fun VerticalPlayerStage(
             }
         }
 
-        // Title + Like
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(track?.title ?: "Ready to play", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track?.artist ?: "Select a song to begin", color = VesperColors.TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        // Match the web player's centered editorial title and tracked artist line.
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = if (liked) "♥" else "♡",
-                color = if (liked) VesperColors.Pink else Color.White,
-                fontSize = 25.sp,
-                modifier = Modifier.clip(CircleShape).clickable { track?.let(onToggleLike) }.padding(8.dp),
+                track?.title ?: "Ready to play",
+                color = Color.White,
+                fontFamily = VesperFonts.Serif,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                (track?.artist ?: "Select a song to begin").uppercase(),
+                color = VesperColors.TextDim,
+                fontSize = 10.sp,
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -765,7 +739,7 @@ private fun VerticalPlayerStage(
 
         Spacer(Modifier.height(6.dp))
 
-        // 5-button Glass Dock
+        // Five actions mirror the mobile web player's fixed dock.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -775,11 +749,33 @@ private fun VerticalPlayerStage(
         ) {
             DockAction("≡", "Lyrics", ui.vtDrawer == VtDrawerMode.LYRICS) { onToggleDrawer(VtDrawerMode.LYRICS) }
             DockAction("≋", "EQ", ui.vtDrawer == VtDrawerMode.EQ) { onToggleDrawer(VtDrawerMode.EQ) }
-            DockAction("${ui.speed}x", "Speed", ui.speed != 1f, onCycleSpeed)
+            DockAction("${ui.speed}×", "Speed", ui.speed != 1f, onCycleSpeed)
             DockAction("☾", if (ui.sleepMinutes > 0) "${ui.sleepMinutes}m" else "Timer", ui.sleepMinutes > 0, onCycleSleep)
             DockAction("⋮≡", "Queue", ui.vtDrawer == VtDrawerMode.QUEUE) { onToggleDrawer(VtDrawerMode.QUEUE) }
         }
         Spacer(Modifier.height(6.dp))
+        val nextTrack = when {
+            track == null || ui.queue.isEmpty() -> null
+            ui.repeatMode == PlayerRepeatMode.ONE -> track
+            ui.queueIndex + 1 < ui.queue.size -> ui.queue[ui.queueIndex + 1]
+            ui.repeatMode == PlayerRepeatMode.ALL -> ui.queue.firstOrNull()
+            else -> null
+        }
+        if (nextTrack != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 18.dp).clickable { onNext() }.padding(horizontal = 11.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VesperArtwork(nextTrack.imageUrl, nextTrack.title, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)))
+                Column(Modifier.weight(1f)) {
+                    Eyebrow("Up next", fontSize = 8)
+                    Text(nextTrack.title, color = VesperColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(nextTrack.artist, color = VesperColors.TextDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("⏭", color = VesperColors.Gold, fontSize = 17.sp)
+            }
+        }
     }
 }
 

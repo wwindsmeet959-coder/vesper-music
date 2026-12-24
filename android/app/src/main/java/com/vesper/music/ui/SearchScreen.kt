@@ -81,13 +81,11 @@ fun SearchScreen(
     ) {
         item {
             Column {
-                Text(
-                    text = "Find a song",
-                    color = VesperColors.Text,
-                    fontFamily = VesperFonts.Serif,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Black,
-                )
+                Eyebrow("Search your music")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("Find a ", color = VesperColors.Text, fontFamily = VesperFonts.Serif, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                    Text("song", color = VesperColors.Gold2, fontFamily = VesperFonts.Serif, fontStyle = FontStyle.Italic, fontSize = 34.sp, fontWeight = FontWeight.Medium)
+                }
                 Text(
                     text = "Search your music across the full catalogue.",
                     color = VesperColors.TextDim,
@@ -111,7 +109,7 @@ fun SearchScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     if (ui.searchQuery.isEmpty()) {
                         Text(
-                            text = "Search songs, artists, remixes…",
+                            text = "Songs, artists, moods…",
                             color = VesperColors.TextFaint,
                             fontSize = 14.sp,
                         )
@@ -138,6 +136,10 @@ fun SearchScreen(
                     )
                 }
             }
+        }
+
+        item {
+            Text("Artists", color = VesperColors.Text, fontFamily = VesperFonts.Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
 
         // Quick search chips

@@ -56,7 +56,7 @@ fun HomeScreen(
     val tasteMix = (ui.persisted.likes + frequent.map { it.second } + ui.persisted.recent + ui.homeFeed.latest)
         .distinctBy { it.id }.take(12)
 
-    val heroTrack = ui.homeFeed.latest.firstOrNull() ?: ui.currentTrack ?: ui.homeFeed.trending.firstOrNull()
+    val heroTrack = ui.homeFeed.latest.firstOrNull() ?: ui.persisted.recent.firstOrNull()
     val vibes = listOf(
         VibeMix("Your Rotation", "Made from your listening", "No. 01", tasteMix),
         VibeMix("Late Night", "Easy, slower picks", "No. 02", ui.homeFeed.chill),
@@ -168,7 +168,7 @@ fun HomeScreen(
                 HomeChip("🔥", "${ui.persisted.streakCount} day streak")
                 HomeChip("♪", "${todaySec / 60L} min today")
                 HomeChip("Quality", quality)
-                HomeChip("Music", "Online · Offline · Personal")
+                HomeChip("Music", "Online · Offline")
             }
         }
 
@@ -223,7 +223,7 @@ fun HomeScreen(
             }
         }
 
-        // Latest Releases
+        // Latest Releases use the same editorial track rows as the web home page.
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionRuleHeader("Latest releases", "Refresh", onRefresh)
@@ -234,13 +234,18 @@ fun HomeScreen(
                 } else if (ui.homeFeed.latest.isEmpty()) {
                     EmptyGlassRow("Quiet in here", "Refresh to pull the latest releases.")
                 } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(ui.homeFeed.latest) { i, t ->
-                            SongCardItem(
+                    Column(
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 24.dp).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        ui.homeFeed.latest.take(10).forEachIndexed { i, t ->
+                            TrackRowItem(
                                 track = t,
+                                rank = i + 1,
                                 isPlaying = ui.currentTrack?.id == t.id,
-                                onClick = { onPlayQueue(ui.homeFeed.latest, i) },
-                                modifier = Modifier.width(148.dp),
+                                isLiked = t.id in likedIds,
+                                onPlay = { onPlayQueue(ui.homeFeed.latest, i) },
+                                onLike = { onToggleLike(t) },
                             )
                         }
                     }
@@ -248,17 +253,26 @@ fun HomeScreen(
             }
         }
 
-        if (tasteMix.isNotEmpty()) {
+        // Airing now
+        if (ui.homeFeed.trending.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionRuleHeader("Your Vesper Mix", "Play mix", onAction = { onPlayQueue(tasteMix, 0) })
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(tasteMix) { i, track ->
-                            SongCardItem(
-                                track = track,
-                                isPlaying = ui.currentTrack?.id == track.id,
-                                onClick = { onPlayQueue(tasteMix, i) },
-                                modifier = Modifier.width(148.dp),
+                    SectionRuleHeader("Airing now", "Chart")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(cornerRadius = 24.dp)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        ui.homeFeed.trending.take(10).forEachIndexed { i, t ->
+                            TrackRowItem(
+                                track = t,
+                                rank = i + 1,
+                                isPlaying = ui.currentTrack?.id == t.id,
+                                isLiked = t.id in likedIds,
+                                onPlay = { onPlayQueue(ui.homeFeed.trending, i) },
+                                onLike = { onToggleLike(t) },
                             )
                         }
                     }
@@ -273,11 +287,8 @@ fun HomeScreen(
                     SectionRuleHeader("Frequently listened")
                     val tracks = frequent.map { it.second }
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .liquidGlass(cornerRadius = 24.dp)
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 24.dp).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         frequent.forEachIndexed { i, (count, t) ->
                             TrackRowItem(
@@ -295,37 +306,44 @@ fun HomeScreen(
             }
         }
 
-        // Trending Now
-        if (ui.homeFeed.trending.isNotEmpty()) {
+        // Curated shelves
+        if (ui.homeFeed.playlists.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionRuleHeader("Airing now", "Chart")
+                    SectionRuleHeader("Curated shelves")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(ui.homeFeed.trending) { i, t ->
-                            SongCardItem(
-                                track = t,
-                                isPlaying = ui.currentTrack?.id == t.id,
-                                onClick = { onPlayQueue(ui.homeFeed.trending, i) },
-                                modifier = Modifier.width(148.dp),
-                            )
+                        items(ui.homeFeed.playlists) { playlist ->
+                            Column(
+                                modifier = Modifier.width(158.dp).clip(RoundedCornerShape(22.dp))
+                                    .liquidGlass(cornerRadius = 22.dp).clickable { onPlayQueue(playlist.tracks, 0) }.padding(10.dp),
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.linearGradient(listOf(VesperColors.Sky.copy(alpha = .3f), VesperColors.Ink2, VesperColors.Gold.copy(alpha = .24f))))
+                                ) {
+                                    VesperArtwork(playlist.tracks.firstOrNull()?.imageUrl, playlist.title, Modifier.fillMaxSize())
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(playlist.title, color = VesperColors.Text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(playlist.subtitle, color = VesperColors.TextDim, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Global & Late Night discovery shelves.
-        if (ui.homeFeed.global.isNotEmpty() || ui.homeFeed.chill.isNotEmpty()) {
+        // Keep the personalized listening shelf after the reference home sections.
+        if (tasteMix.isNotEmpty()) {
             item {
-                val mix = (ui.homeFeed.global + ui.homeFeed.chill).distinctBy { it.id }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionRuleHeader("Global & Late Night")
+                    SectionRuleHeader("Your Vesper Mix", "Play mix", onAction = { onPlayQueue(tasteMix, 0) })
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(mix) { i, t ->
+                        itemsIndexed(tasteMix) { i, track ->
                             SongCardItem(
-                                track = t,
-                                isPlaying = ui.currentTrack?.id == t.id,
-                                onClick = { onPlayQueue(mix, i) },
+                                track = track,
+                                isPlaying = ui.currentTrack?.id == track.id,
+                                onClick = { onPlayQueue(tasteMix, i) },
                                 modifier = Modifier.width(148.dp),
                             )
                         }
